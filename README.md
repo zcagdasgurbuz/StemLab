@@ -16,7 +16,9 @@ The launcher prefers the virtual environment, then tries the existing ComfyUI Ea
 
 ## Projects
 
-Use **New project** to create an empty mix, or select **Import previous session** in the project menu to copy a prototype session once. The original JSON and audio stay untouched. StemLab reopens the last project paused. Open another from the same menu.
+The collapsible sidebar holds New project, Open project and Close project. Recent projects lists up to eight sessions. Open project searches the full library. A prototype session appears under its own name. Opening it for the first time copies its WAVs into managed storage and leaves the old files intact.
+
+Close project saves edits, releases playback and returns to the project screen. Exiting the app with a project open restores it paused at the next launch. Explicitly closing the project leaves the project screen open on restart.
 
 **Add stems** copies selected files to the local library. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix restores settings from when the project was loaded.
 
@@ -27,7 +29,7 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 - Space toggles playback. Home rewinds. Click the ruler or a waveform to seek.
 - M mutes a track. S solos it. Double-click a slider to reset it.
 - Gain uses a nonlinear fader. The bottom is silent, 10% is -30 dB, 30% is -15 dB, 75% is unity and the top is +6 dB.
-- Pause playback to change the output buffer. Try 1024 frames first, 2048 for more scheduling headroom or 512 for lower latency. The footer shows the device latency and any driver-reported underruns. Changing buffer size resets the counter. The selection lasts until the app closes.
+- Pause playback, then expand Settings at the bottom of the sidebar to change the audio buffer. Try 1024 frames first, 2048 for more scheduling headroom or 512 for lower latency. Settings shows output latency. The footer shows any reported underruns. Changing buffer size resets the counter. StemLab remembers the buffer size across launches.
 - The meter turns red above full scale. Reduce gain on overlapping tracks. Waveforms are individually scaled.
 
 ## Verify

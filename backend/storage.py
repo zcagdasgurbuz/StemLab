@@ -124,6 +124,15 @@ class Library:
         rows = [(Path(f), dict(id=uid(), name=Path(f).stem, mute=muted)) for f in files]
         self._import(key, rows)
 
+    def session_name(self, manifest):
+        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        name = str(data.get("name", "")).strip()
+        if not name.strip("? "):
+            name = "Studio session"
+        if self.db.execute("SELECT 1 FROM projects WHERE name=?", (name,)).fetchone():
+            name += " " + manifest.stem[:6]
+        return name
+
     def legacy(self, manifest):
         data = json.loads(manifest.read_text(encoding="utf-8-sig"))
         key = data["id"]
@@ -135,7 +144,7 @@ class Library:
                 raise ValueError("Invalid legacy track ID")
             t["pan"] = t.get("pan", 0) / 100
             rows.append((manifest.parent / "Audio" / (t["id"]+".wav"), t))
-        self._import(key, rows, "Imported session " + key[:6])
+        self._import(key, rows, self.session_name(manifest))
         return key
 
     def _import(self, key, rows, new_name=None):

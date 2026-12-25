@@ -2,14 +2,35 @@
 <html lang="en"><meta charset="utf-8"><title>StemLab</title>
 <style><!--STYLE--></style>
 <body>
-<header>
-  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v5m6-10v14m7-20v26m7-20v14m6-10v5" stroke="#82ebc0" stroke-width="3.5" stroke-linecap="round"/></svg>
-  <strong>StemLab</strong><i></i>
-  <select id="project" aria-label="Project"></select>
-  <button id="new">New project</button>
-  <span class="space"></span><small id="info"></small>
-  <button id="open" disabled title="Copy files into the current project">＋ Add stems</button>
-</header>
+<aside id="sidebar">
+ <div class="brand">  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v5m6-10v14m7-20v26m7-20v14m6-10v5" stroke="#82ebc0" stroke-width="3.5" stroke-linecap="round"/></svg>
+<strong>StemLab</strong></div>
+ <nav aria-label="Projects">
+  <button id="new"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>New project</button>
+  <button id="browse"><svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>Open project</button>
+  <button id="closeProject" disabled><svg viewBox="0 0 24 24"><path d="M14 5H4v14h10M10 12h11m-4-4 4 4-4 4"/></svg>Close project</button>
+  <details open id="recents"><summary>Recent projects</summary><div id="recentList"></div></details>
+ </nav>
+ <details id="settings">
+  <summary><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Settings</summary>
+  <div class="preferences">
+   <label for="buffer">Audio buffer</label>
+  <select id="buffer" aria-label="Output buffer in frames">
+   <option value="512">512 frames</option>
+   <option value="1024" selected>1024 frames</option>
+   <option value="2048">2048 frames</option>
+  </select>
+
+   <small id="hint">Larger buffers can reduce pops.</small>
+   <small id="latency"></small>
+  </div>
+ </details>
+</aside>
+<dialog id="library">
+ <div class="line"><strong>Open project</strong><span class="space"></span><button aria-label="Dismiss" id="dismiss">×</button></div>
+ <input type="search" id="search" placeholder="Find a project" aria-label="Find a project">
+ <div id="results"></div>
+</dialog>
 <dialog id="create">
  <form id="nameForm">
   <strong>New project</strong>
@@ -18,6 +39,21 @@
  </form>
 </dialog>
 <main>
+<header>
+ <button id="toggle" aria-label="Toggle sidebar" aria-expanded="true" title="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg></button>
+ <h1 id="title">Projects</h1>
+ <span class="space"></span><small id="info"></small>
+ <button id="open" hidden>＋ Add stems</button>
+</header>
+<div id="welcome" hidden>
+ <div class="emblem">  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v5m6-10v14m7-20v26m7-20v14m6-10v5" stroke="#82ebc0" stroke-width="3.5" stroke-linecap="round"/></svg>
+</div>
+ <h2 id="welcomeTitle">Your projects</h2>
+ <p id="intro"></p>
+ <div class="line"><button id="start">＋ New project</button><button id="pick">Open project</button></div>
+ <div id="quick"></div>
+</div>
+<div id="workspace" hidden>
 <section id="tools">
   <button id="home" aria-label="Return to start" title="Return to start (Home)">❙◀</button>
   <button id="play" aria-label="Play or pause" title="Play or pause (Space)">▶</button>
@@ -32,17 +68,10 @@
   <div id="empty">Loading local session…</div>
   <div id="cursor"><div></div></div>
 </div>
+</div>
 <footer>
  <span id="message" role="status">Ready</span><button id="retry" hidden>Retry save</button><span class="space"></span>
  <span id="drops" title="Output underruns reported by the audio driver"></span>
- <span id="latency" title="Reported device output latency"></span>
- <label id="buffer-label" title="Pause to change the buffer. Larger buffers give playback more time.">Buffer
-  <select id="buffer" aria-label="Output buffer in frames">
-   <option value="512">512</option>
-   <option value="1024" selected>1024</option>
-   <option value="2048">2048</option>
-  </select>
- </label>
 </footer>
 </main>
 <template id="track">

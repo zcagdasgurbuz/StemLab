@@ -1,5 +1,5 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
-type Session = { project:string|null, projects:{id:string,name:string}[], legacy:boolean, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,peaks:number[]}[] }
+type Session = { project:string|null, projects:{id:string,name:string}[], buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 interface Bridge {
   startup(): Promise<Session>
@@ -44,7 +44,8 @@ function state(s:State){
   meter.style.background=s.peak>1?'#ff8465':'var(--mint)'
   const buffer=el('buffer') as HTMLSelectElement
   buffer.disabled=playing
-  text('latency',s.latency?s.latency+' ms':'')
+  text('hint',playing?'Pause to change buffer size.':'Larger buffers can reduce pops.')
+  text('latency',s.latency?'Output latency · '+s.latency+' ms':'')
   text('drops',s.underruns?'Underruns '+s.underruns:'')
 }
 function transport(play:boolean|null, frame:number|null=null){
@@ -107,26 +108,60 @@ function refresh(send=true){
     timer=window.setTimeout(()=>command(flush),300)
   }
 }
+let previousSize='1024'
+function projectList(target:string, projects:Session['projects']){
+  const container=el(target)
+  container.replaceChildren()
+  if(!projects.length && target!=='quick'){
+    const empty=document.createElement('small')
+    empty.textContent=target==='results'?'No matching projects':'No recent projects'
+    container.append(empty)
+  }
+  for(const project of projects){
+    const button=document.createElement('button')
+    button.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>'
+    const name=document.createElement('span')
+    name.className='projectName'
+    button.title=name.textContent=project.name
+    button.append(name)
+    if(project.id===session.project){
+      button.classList.add('current')
+      button.setAttribute('aria-current','page')
+    }
+    button.onclick=()=>{
+      ;(el('library') as HTMLDialogElement).close()
+      if(project.id!==session.project)openSession('open',project.id)
+    }
+    container.append(button)
+  }
+}
+function navigation(data:Session){
+  el('workspace').hidden=!data.project
+  el('welcome').hidden=!!data.project
+  el('open').hidden=!data.project
+  ;(el('closeProject') as HTMLButtonElement).disabled=!data.project
+  text('title',data.projects.find(p=>p.id===data.project)?.name||'Projects')
+  text('welcomeTitle',data.projects.length?'Open a project':'Create your first project')
+  text('intro',data.projects.length?'Continue a recent mix or start a new one.':'Bring your stems together on one timeline.')
+  el('pick').hidden=!data.projects.length
+  projectList('recentList',data.projects.slice(0,8))
+  projectList('quick',data.project?[]:data.projects.slice(0,4))
+  previousSize=String(data.buffer)
+  ;(el('buffer') as HTMLSelectElement).value=previousSize
+  document.querySelector('main')!.scrollTop=0
+}
 function load(data:Session){
   session=data
   mix=structuredClone(data.settings)
   el('rows').replaceChildren()
-  const picker=el('project') as HTMLSelectElement
-  picker.replaceChildren()
-  if(!data.project)picker.add(new Option('Select a project',''))
-  for(const p of data.projects)picker.add(new Option(p.name,p.id))
-  if(data.legacy)picker.add(new Option('Import previous session…','legacy'))
-  picker.value=data.project||''
+  navigation(data)
   el('empty').hidden=!!data.tracks.length
   el('cursor').hidden=!data.length
   el('ticks').replaceChildren()
   el('tools').inert=!data.length
-  ;(el('open') as HTMLButtonElement).disabled=!data.project
-  text('empty',data.project?'Add stems to start mixing.':data.legacy?
-    'Create a project or choose Import previous session from the project menu.':'Create a project to start mixing.')
-
+  text('empty','Add stems to start mixing.')
   text('count',String(data.tracks.length))
-  text('info','44.1 kHz · Stereo')
+  text('info',data.project?'44.1 kHz · Stereo':'')
   text('end','/ '+clock(data.length/data.rate))
   data.tracks.forEach((track,i)=>{
     const row=(el('track') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement
@@ -179,6 +214,7 @@ async function flush(){
 async function openSession(action:string,value=''){
   if(busy)return
   busy=true
+  el('sidebar').inert=true
   document.querySelector('header')!.inert=true
   el('desk').inert=true
   el('tools').inert=true
@@ -191,9 +227,7 @@ async function openSession(action:string,value=''){
     savedStatus()
   }catch(e){error(e)}
   finally{
-    const picker=el('project') as HTMLSelectElement
-    picker.value=session?.project||''
-    picker.blur()
+    el('sidebar').inert=false
     document.querySelector('header')!.inert=false
     el('desk').inert=false
     el('tools').inert=!session?.length
@@ -230,7 +264,6 @@ async function poll(){
 window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
   const buffer=el('buffer') as HTMLSelectElement
-  let previousSize=buffer.value
   buffer.onchange=()=>{
     const selected=buffer.value
     buffer.blur()
@@ -251,8 +284,24 @@ window.addEventListener('pywebviewready',()=>{
     e.preventDefault()
     if(name.value.trim()){dialog.close();openSession('new',name.value.trim())}
   }
-  const picker=el('project') as HTMLSelectElement
-  picker.onchange=()=>{if(picker.value)openSession(picker.value==='legacy'?'legacy':'open',picker.value)}
+  const library=el('library') as HTMLDialogElement
+  const search=el('search') as HTMLInputElement
+  el('toggle').onclick=()=>{
+    el('sidebar').hidden=!el('sidebar').hidden
+    el('toggle').setAttribute('aria-expanded',String(!el('sidebar').hidden))
+    draw()
+  }
+  el('closeProject').onclick=()=>openSession('close')
+  el('start').onclick=()=>el('new').click()
+  el('pick').onclick=()=>el('browse').click()
+  function filter(){
+    const term=search.value.trim().toLowerCase()
+    projectList('results',session.projects.filter(p=>p.name.toLowerCase().includes(term)))
+  }
+  el('browse').onclick=()=>{search.value='';filter();library.showModal();search.focus()}
+  search.oninput=filter
+  search.onkeydown=e=>{if(e.key==='Enter')el('results').querySelector('button')?.click()}
+  el('dismiss').onclick=()=>library.close()
   el('open').onclick=()=>openSession('add')
   el('retry').onclick=()=>command(flush)
   el('home').onclick=()=>transport(null,0)
@@ -267,7 +316,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if(dialog.open||e.target===picker||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
+    if(dialog.open||library.open||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

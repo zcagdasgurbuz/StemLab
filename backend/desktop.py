@@ -1,4 +1,5 @@
 """StemLab desktop entry point. Only expose mixer commands to the local page."""
+import json
 import os
 import sys
 from pathlib import Path
@@ -21,14 +22,42 @@ class Bridge:
         self._allow_close = False
         self._mixer = Mixer()
         self._stream = None
-        self._frames = DEFAULT_BUFFER
+        self._prefs = library.root / "preferences.json"
+        try:
+            prefs = json.loads(self._prefs.read_text(encoding="utf8"))
+        except (OSError, ValueError):
+            prefs = {}
+        if not isinstance(prefs, dict):
+            prefs = {}
+        self._closed = bool(prefs.get("closed"))
+        self._frames = prefs.get("buffer")
+        if self._frames not in BUFFER_SIZES:
+            self._frames = DEFAULT_BUFFER
         self._commands = Lock()
         self._window = None
 
-    def _legacy(self):
-        folder = ROOT / "Projects"
-        return next((p for p in folder.glob("*.json") if len(p.stem)==32 and
-                     not self._library.db.execute("SELECT 1 FROM projects WHERE id=?", (p.stem,)).fetchone()), None)
+    def _preferences(self, closed, frames):
+        if (closed, frames) != (self._closed, self._frames):
+            tmp = self._prefs.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(closed=closed, buffer=frames)), encoding="utf8")
+            tmp.replace(self._prefs)
+            self._closed, self._frames = closed, frames
+
+    def _sessions(self):
+        # Only expose local, previously saved sessions. Copy media on first open.
+        result = {}
+        for path in (ROOT / "Projects").glob("*.json"):
+            if len(path.stem) != 32 or not all(c in "0123456789abcdef" for c in path.stem):
+                continue
+            if self._library.db.execute("SELECT 1 FROM projects WHERE id=?", (path.stem,)).fetchone():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8-sig"))
+                if data["id"] == path.stem and data["tracks"]:
+                    result[path.stem] = path
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return result
 
     def _load(self, key):
         lib = self._library
@@ -49,9 +78,18 @@ class Bridge:
         if key:
             with lib.db:
                 lib.touch(key)
+        self._preferences(key is None, self._frames)
+        if key is None and self._stream:
+            self._mixer.transport(False)
+            self._stream.stop()
+            self._stream.close()
+            self._stream = None
+            self._mixer = Mixer()
         self._mixer.load(tracks, settings)
         self._key, self._ids = key, [r["id"] for r in rows]
-        return dict(project=key, projects=projects, legacy=bool(self._legacy()), offline=offline,
+        projects = lib.projects()
+        projects.extend(dict(id=k, name=lib.session_name(path)) for k,path in self._sessions().items())
+        return dict(project=key, projects=projects, buffer=self._frames, offline=offline,
                     length=self._mixer.length, rate=RATE, settings=settings,
                     tracks=[dict(id=k, name=t.name, frames=len(t.samples), peaks=t.peaks)
                             for k,t in zip(self._ids, tracks)])
@@ -59,16 +97,17 @@ class Bridge:
     def startup(self):
         with self._commands:
             projects = self._library.projects()
-            return self._load(projects[0]["id"] if projects else None)
+            return self._load(projects[0]["id"] if projects and not self._closed else None)
 
     def project(self, action, value):
         with self._commands:
             if action == "new":
                 return self._load(self._library.create(value))
-            if action == "legacy" and (path := self._legacy()):
-                return self._load(self._library.legacy(path))
+            if action == "close":
+                return self._load(None)
             if action == "open":
-                return self._load(value)
+                path = self._sessions().get(value)
+                return self._load(self._library.legacy(path) if path else value)
             raise ValueError("Invalid project action")
 
     def choose(self):
@@ -111,7 +150,7 @@ class Bridge:
             if self._stream:
                 self._stream.close()
                 self._stream = None
-            self._frames = frames
+            self._preferences(self._closed, frames)
             self._mixer.underruns = 0
 
     def transport(self, playing, frame):

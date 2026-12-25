@@ -4,7 +4,7 @@ Core implemented, with archive, cleanup and relink controls deferred · 2026-12-
 
 ## User experience
 
-New Project creates a named empty session. Open Project restores track order, labels and mixer settings, with playback paused. Open Stems adds files to the current project. Start new imports muted when there is already audio in the project. Reopen the last project on launch. Keep the output buffer preference device-local.
+New Project creates a named empty session. Open Project restores track order, labels and mixer settings, with playback paused. Open Stems adds files to the current project. Start new imports muted when there is already audio in the project. Reopen the last project on launch unless explicitly closed. Keep the output buffer preference device-local.
 
 ## One library per Windows user
 
@@ -40,7 +40,7 @@ Removing a track hides it from the mixer. It remains recoverable and keeps its o
 
 ## Existing session
 
-Offer a one-time import of the prototype JSON and its four WAVs. Reuse the legacy project ID to make retries idempotent. Preserve names, order, mute state and parent relationships. Label the three stems as externally separated with BS-RoFormer SW and leave its version unknown. The original mix in the session is a decoded WAV. Do not silently substitute the source MP3. Keep the old folder unchanged.
+List the prototype session in Recent projects. On first open, copy its four WAVs into the library. Reuse the legacy project ID to make retries idempotent. Preserve names, order, mute state and parent relationships. Label the three stems as externally separated with BS-RoFormer SW and leave its version unknown. The original mix in the session is a decoded WAV. Do not silently substitute the source MP3. Keep the old folder unchanged.
 
 ## First acceptance checks
 

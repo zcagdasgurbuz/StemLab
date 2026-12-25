@@ -11,6 +11,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import analysis
+from neural_analysis import beat_map, chord_key, segments
 from music_features import RATE, analyze, fit_tempo, classify
 from storage import Library
 from storage_usage import trash_plan, purge_trash
@@ -32,6 +33,21 @@ class FeatureTests(unittest.TestCase):
         result = classify(c, 441, 3)
         self.assertEqual(result["key"], "E minor")
         self.assertEqual(result["chords"][0][2], "Em")
+
+    def test_beat_map_preserves_performance_timing(self):
+        beats = [0.09, .61, 1.1, 1.6, 2.1, 2.61]
+        result = beat_map(beats, [0.09, 2.1, 4.1], 3)
+        self.assertEqual(result["bpm"], 120)
+        self.assertEqual(result["beats"], beats)
+        self.assertEqual(result["downbeats"], [0.09, 2.1])
+        self.assertNotIn("bpm", beat_map([], [], 3))
+
+    def test_chord_events_keep_gaps_and_end_at_audio_boundary(self):
+        events = segments(np.array([0, 0, 1, 2, 2]), {0:"D:min7", 1:"N", 2:"C:maj7"}, .4)
+        self.assertEqual([e[2] for e in events], ["Dm7", "Cmaj7"])
+        self.assertLess(events[0][1], events[1][0])
+        self.assertEqual(events[-1][1], .4)
+        self.assertIsNone(chord_key(events))
 
     def test_settings(self):
         for overrides in ({"bpm": 0}, {"offset": -1}, {"tuning": float("nan")}, {"key": "invalid"}):

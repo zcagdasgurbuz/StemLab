@@ -255,8 +255,11 @@ class Bridge:
         self._allow_close = True
         self._window.destroy()
 
-    def analyze_track(self, key, track, tasks, overrides, reference):
-        return analysis.run(self, key, track, tasks, overrides, reference)
+    def analysis_available(self):
+        return analysis.analysis_models.ready()
+
+    def analyze_track(self, key, track, tasks, overrides, reference, neural=False):
+        return analysis.run(self, key, track, tasks, overrides, reference, neural)
 
     def analysis_cancel(self):
         with self._commands:

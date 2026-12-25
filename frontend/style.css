@@ -259,3 +259,16 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #chordLane span{position:absolute;top:3px;height:23px;overflow:hidden;text-align:center;background:#29423e;border-left:1px solid #15201e;font:600 12px/23px 'Segoe UI';color:#99ebcd}
 #ticks:has(.barNumber) span{top:4px}
 #ticks span.barNumber{top:21px;color:var(--mint);font-size:11px}
+
+#sheetPanel{padding:0 0 12px}
+#sheetHead{padding:10px 0 15px;flex-wrap:wrap}
+#sheetHead label{color:#c3cbd5;font-size:13px}
+#sheetHead input{accent-color:var(--mint)}
+#sheetBars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.measure{border-radius:8px;background:#191f26;padding:9px;min-height:86px;scroll-margin:180px 0 25px;border:1px solid #2a3540;color:#8697a6}
+.measure button{background:none;border:0;font-size:17px;padding:0 7px;color:#f3f6fa}
+.measure .measureTime{font:12px Consolas;text-align:left;width:100%;display:block;height:22px;color:#98aabb;margin-bottom:6px}
+.measure .continuation{color:#95a8bc}
+.measure button:hover,.measure .playingChord{background:#2a5149;color:#a2fbd8}
+.measure.playingBar{background:#172e2a;border-color:#75d9b0}
+@media(max-width:1050px){#sheetBars{grid-template-columns:repeat(3,minmax(0,1fr))}}

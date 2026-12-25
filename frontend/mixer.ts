@@ -6,7 +6,8 @@ type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:n
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
-  analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean):Promise<{data:AnalysisMap,cached:boolean}>
+  analysis_available():Promise<boolean>
+  analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean):Promise<{data:AnalysisMap,cached:boolean}>
   analysis_cancel():Promise<void>
   trash_preview(key:string|null):Promise<TrashPlan>
   trash_delete(key:string|null,preview:TrashPlan):Promise<{removed:number,failed:number,lists:Lists}>
@@ -116,6 +117,7 @@ function transport(play:boolean|null, frame:number|null=null){
 }
 function draw(){
   if(!session?.length)return
+  if(!el("sheetPanel").hidden){drawMusic();return}
   const seconds=session.length/session.rate
   const step=[.1,.2,.5,1,2,5,10,15,20,30,60,120,300,600].find(v=>seconds/v<=el('ticks').clientWidth/56) || Math.ceil(seconds/10)
   el('desk').style.setProperty('--grid',100*step/seconds+'%')
@@ -692,7 +694,7 @@ window.addEventListener('pywebviewready',()=>{
       return
     }
     if(document.querySelector("dialog[open]")||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
-    if((e.target as HTMLElement).closest('#musicBar,#trackMenu,#separate,#merge,#export,#history'))return
+    if((e.target as HTMLElement).closest('#musicBar,#sheetPanel,#trackMenu,#separate,#merge,#export,#history'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

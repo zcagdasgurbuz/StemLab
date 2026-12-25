@@ -85,6 +85,20 @@ The local CPU worker estimates a steady tempo and beat phase from spectral flux.
 
 The library caches results by audio digest, algorithm version, analysis selection and tuning. Track-specific overrides stay separate, including for duplicate tracks. The mixer displays estimates only. Score editing and tab export are future work.
 
+### Neural rhythm and chord analysis
+
+The optional engine reuses the isolated separator Python environment. After setting up that environment, run this once from the repository root in PowerShell, then restart StemLab.
+
+```powershell
+.\Cache\separator-env\Scripts\python.exe backend\analysis_models.py
+```
+
+The installer verifies pinned downloads of [Beat This!](https://github.com/CPJKU/beat_this) 1.1.0 with final0 and [ChordMini](https://github.com/ptnghia-j/ChordMini) with ChordNet 2E1D. Weights and code stay under Cache. Analysis runs locally with CUDA when available and otherwise CPU. The original CPU analyzer remains selectable.
+
+Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and enable Tempo and Key, chords & tuning. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. Melody and tuning use the existing estimators. Tuning overrides affect pitch analysis, not ChordNet's trained frequency bins.
+
+**Chord sheet** wraps measures into rows. Click a measure or chord to seek, navigate with Previous chord and Next chord, and toggle Follow to stop automatic scrolling. Dimmed symbols continue from the previous measure. Intro and Tail describe time outside the detected downbeats and final beat. Without tempo, the view uses five-second ranges. Separate tracks retain their own estimates. Changing analysis engines keeps the previous cache entry and updates the displayed analysis when the new run completes.
+
 ## Models
 
 For Demucs, MDX23C, RoFormer, VR and MDX-Net, see the [optional audio-separator worker](docs/models.md#optional-audio-separator-worker). Open **Models → Browse** to search and install models.

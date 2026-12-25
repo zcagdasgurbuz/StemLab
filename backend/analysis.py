@@ -5,6 +5,10 @@ from pathlib import Path
 import subprocess
 import sys
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import analysis_models
+
 VERSION = 1
 TASKS = {"tempo", "harmony", "notes"}
 KEYS = {f"{root} {mode}" for root in "C C# D D# E F F# G G# A A# B".split()
@@ -40,14 +44,25 @@ def view(db, key):
         FROM tracks t JOIN track_analysis a ON t.id=a.track_id
         JOIN analysis_cache c ON c.digest=t.digest AND c.config=a.config
         WHERE t.project_id=? AND t.removed_at IS NULL""", (key,))
-    return {tid: dict(tasks=json.loads(config)["tasks"], overrides=json.loads(overrides),
-                      reference=bool(reference), result=json.loads(result))
-            for tid, config, overrides, reference, result in rows if json.loads(config)["version"] == VERSION}
+    data = {}
+    for tid, config, overrides, reference, result in rows:
+        params = json.loads(config)
+        if params["version"] == VERSION:
+            data[tid] = dict(neural="engine" in params, tasks=params["tasks"],
+                             overrides=json.loads(overrides), reference=bool(reference), result=json.loads(result))
+    return data
 
 
-def run(bridge, key, track, tasks, overrides, reference):
+def run(bridge, key, track, tasks, overrides, reference, neural=False):
     validate(tasks, overrides)
-    config = json.dumps(dict(version=VERSION, tasks=sorted(set(tasks)), tuning=overrides.get("tuning")))
+    params = dict(version=VERSION, tasks=sorted(set(tasks)), tuning=overrides.get("tuning"))
+    python = sys.executable
+    if neural and set(tasks) & {"tempo", "harmony"}:
+        if not analysis_models.ready():
+            raise ValueError("Install the analysis models or select the built-in engine.")
+        params["engine"] = analysis_models.ENGINE
+        python = str(analysis_models.PYTHON)
+    config = json.dumps(params)
     lib = bridge._library
     with bridge._commands:
         if bridge._analysis_worker or key != bridge._key or track not in bridge._ids:
@@ -57,7 +72,7 @@ def run(bridge, key, track, tasks, overrides, reference):
                                 (digest, config)).fetchone()
         if not cached:
             worker = bridge._analysis_worker = subprocess.Popen(
-                [sys.executable, "-X", "utf8", str(Path(__file__).resolve()), str(lib.path(digest)), config],
+                [python, "-X", "utf8", str(Path(__file__).resolve()), str(lib.path(digest)), config],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8",
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if not cached:
@@ -84,9 +99,13 @@ def run(bridge, key, track, tasks, overrides, reference):
 
 
 if __name__ == "__main__":
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from mixer import Track
     from music_features import analyze
     settings = json.loads(sys.argv[2])
-    print(json.dumps(analyze(Track.read(sys.argv[1]).samples, settings["tasks"], settings["tuning"]),
-                     allow_nan=False))
+    samples = Track.read(sys.argv[1]).samples
+    if "engine" in settings:
+        import neural_analysis
+        result = neural_analysis.run(samples, settings)
+    else:
+        result = analyze(samples, settings["tasks"], settings["tuning"])
+    print(json.dumps(result, allow_nan=False))

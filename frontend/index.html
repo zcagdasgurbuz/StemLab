@@ -52,6 +52,7 @@
     <div class="line"><strong id="analysisTitle">Analyze audio</strong><span class="space"></span><button type="button" id="analysisClose">Close</button></div>
     <fieldset id="analysisFields">
       <label>Source track<select id="analysisTrack"></select></label>
+      <label>Analysis engine<select id="engineChoice"><option value="neural">Beat This! + ChordMini · Experimental</option><option value="classic">Built-in · CPU</option></select></label>
       <label><input type="checkbox" id="songReference"> Use as the song reference</label>
       <small>Use the full mix for tempo and harmony. Melody follows one voice or instrument at a time.</small>
       <div class="line">
@@ -67,7 +68,7 @@
         <label>Bar 1 start (s)<input type="number" id="manualOffset" min="0" max="3600" step="0.001" placeholder="Auto"></label>
         <label>A4 (Hz)<input type="number" id="manualTuning" min="400" max="480" step="0.1" placeholder="Auto"></label>
         <label>Key<select id="manualKey"><option value="">Auto</option></select></label>
-        <label>Meter<select id="manualMeter"><option>4/4</option><option>2/4</option><option>3/4</option><option>5/4</option><option>6/8</option><option>7/8</option><option>12/8</option></select></label>
+        <label>Meter<select id="manualMeter"><option value="">Auto</option><option>4/4</option><option>2/4</option><option>3/4</option><option>5/4</option><option>6/8</option><option>7/8</option><option>12/8</option></select></label>
       </div>
     </fieldset>
     <div class="line"><small role="status" id="analysisStatus"></small><span class="space"></span>
@@ -240,11 +241,19 @@
   <button id="analyze">Analyze</button>
   <select id="musicSource" aria-label="Display analysis for"></select>
   <span id="musicSummary"></span><span id="liveHarmony"></span><span class="space"></span>
+  <button id="sheetToggle" hidden aria-pressed="false">Chord sheet</button>
   <button id="beatsToggle" aria-pressed="true">Grid</button>
   <button id="chordsToggle" aria-pressed="true">Chords</button>
   <button id="notesToggle" aria-pressed="true">Notes</button>
 </div>
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
+<div id="sheetPanel" hidden>
+  <div class="line" id="sheetHead"><strong>Chord sheet</strong><small id="sheetTiming"></small><span class="space"></span>
+    <button id="prevChord">Previous chord</button><button id="nextChord">Next chord</button>
+    <label><input type="checkbox" id="followChord" checked> Follow</label>
+  </div>
+  <div id="sheetBars"></div>
+</div>
 <div id="desk">
   <div class="row ruler"><div class="label" title="Ctrl-click tracks to select several or Shift-click a range">TRACKS <span id="count"></span><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
   <div id="chordRow" class="row" hidden><div class="label">CHORDS</div><div class="lane" id="chordLane"></div></div>

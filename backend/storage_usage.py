@@ -108,7 +108,7 @@ def inventory(lib):
 
 def report(lib):
     result = inventory(lib)
-    result["models"] = folder_size(lib.root / "models") + folder_size(FOLDER)
+    result["models"] = folder_size(lib.root / "models") + folder_size(FOLDER) + folder_size(CACHE / "analysis-models")
     result["cache"] = sum(folder_size(p) for p in (lib.root / "WebView", lib.staging, CACHE / "uv"))
     return result
 

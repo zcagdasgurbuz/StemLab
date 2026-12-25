@@ -53,6 +53,18 @@ function notesByBeat(notes:TimedLabel[],starts:number[],end:number,ends=latestEn
   return slots
 }
 
+// A new attack takes focus even if earlier strings are still ringing.
+function attackEnds(notes:TimedLabel[]){
+  const ends=new Array<number>(notes.length)
+  let next=Infinity
+  for(let i=notes.length-1;i>=0;i--){
+    const [start,end]=notes[i]
+    if(i+1<notes.length&&notes[i+1][0]>start)next=notes[i+1][0]
+    ends[i]=Math.min(end,next,start+.15)
+  }
+  return ends
+}
+
 function bindAnalysis(){
   const dialog=el('analysisPanel') as HTMLDialogElement
   const source=el('musicSource') as HTMLSelectElement
@@ -273,8 +285,8 @@ function bindAnalysis(){
       activeBeat=beat
       activeBeat?.classList.add('playingBeat')
     }
-    const playing=Array.from((beat||active)?.querySelectorAll<HTMLElement>('[data-note]')||[])
-      .filter(n=>Number(n.dataset.start)<=t&&t<Number(n.dataset.end))
+    const playing=Array.from((beat||active)?.querySelectorAll<HTMLElement>('[data-note]:not(.heldNote)')||[])
+      .filter(n=>Number(n.dataset.start)<=t&&t<Number(n.dataset.attackEnd))
     for(const n of activeNotes)if(!playing.includes(n))n.classList.remove('playingNote')
     for(const n of playing)if(!activeNotes.includes(n))n.classList.add('playingNote')
     activeNotes=playing
@@ -300,7 +312,7 @@ function bindAnalysis(){
     currentCell=null
     currentEvent=-1
     cells=[]
-    const ends=latestEnds(notes)
+    const ends=latestEnds(notes),attacks=attackEnds(notes)
     const add=(start:number,end:number,label:string,numberedBar=false)=>{
       if(end<=start)return
       const cell=document.createElement('div')
@@ -357,11 +369,11 @@ function bindAnalysis(){
           const row=document.createElement('div')
           row.className='beatNotes'
           for(const {index,held} of group){
-            const [a,b,,part]=notes[index],name=noteName(notes[index])
+            const [a,,,part]=notes[index],name=noteName(notes[index])
             const button=document.createElement('button')
             button.dataset.note=String(index)
             button.dataset.start=String(a)
-            button.dataset.end=String(b)
+            button.dataset.attackEnd=String(attacks[index])
             button.textContent=held?'–'+name:name
             button.classList.toggle('heldNote',held)
             button.title=(part?instrumentName(part)+' · ':'')+(held?'Held from ':'Starts at ')+clock(a,true)+' · '+name

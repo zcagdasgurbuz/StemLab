@@ -5,7 +5,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 
 const code=stripTypeScriptTypes(readFileSync(new URL('../analysis.ts',import.meta.url),'utf8'))
-const {measureBeats,beatIndex,trackMusic,notesByBeat}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat})')
+const {measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds})')
 
 test('notes stay ordered within beats, including sustains, rests and exact boundaries',()=>{
   const notes=[[0,.2,'E4'],[.25,1,'G4'],[1,1.25,'G4'],[2,3,'A4']]
@@ -71,4 +71,15 @@ test('manual meter and tempo honor a partial final bar',()=>{
   assert.deepEqual(Array.from(measureBeats(1,3,undefined,.5,4)),[1,1.5,2,2.5])
   assert.deepEqual(Array.from(measureBeats(0,1.5,undefined,.25,6)),[0,.25,.5,.75,1,1.25])
   assert.deepEqual(Array.from(measureBeats(3,3.75,undefined,.5,4)),[3,3.5])
+})
+
+test('only new attacks light up, including simultaneous notes and quick repeats',()=>{
+  const notes=[[0,2,'E2'],[0,1,'B3'],[.1,.16,'E4'],[.2,1,'E4']]
+  const ends=attackEnds(notes)
+  const lit=t=>notes.filter(([start],i)=>start<=t&&t<ends[i]).map(n=>n[2])
+  assert.deepEqual(lit(.05),['E2','B3'])
+  assert.deepEqual(lit(.1),['E4'])
+  assert.deepEqual(lit(.17),[])
+  assert.deepEqual(lit(.21),['E4'])
+  assert.deepEqual(lit(.4),[])
 })

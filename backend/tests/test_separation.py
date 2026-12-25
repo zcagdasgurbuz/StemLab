@@ -50,17 +50,23 @@ class SeparationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid audio"):
             self.run_job(lambda x: np.full((2, 2, 16), np.nan), ["left"])
 
-    def test_append_preserves_live_mix(self):
+    def test_split_preserves_live_mix(self):
         sf.write(self.source, np.zeros(20), RATE)
         t = Track.read(self.source)
         m = Mixer()
         m.load([t], [dict(mute=False, solo=True, gain=-4, pan=0)])
         m.transport(True, 7)
         routes = m.routes
-        m.append_muted([t])
-        self.assertIs(routes, m.routes)
+        m.replace_source(0, [t])
+        self.assertIsNot(routes, m.routes)
         self.assertEqual((m.frame, m.playing), (7, True))
-        self.assertTrue(m.settings[1]["mute"])
+        self.assertTrue(m.settings[0]["mute"])
+        self.assertFalse(m.settings[0]["solo"])
+        self.assertEqual(m.settings[1], dict(mute=False, solo=True, gain=-4, pan=0))
+        routes = m.routes
+        m.reorder([1, 0])
+        self.assertIs(routes, m.routes)
+        self.assertTrue(m.settings[0]["solo"])
         self.assertEqual(m.settings[0]["gain"], -4)
 
     def test_recursive_storage_and_missing_output(self):
@@ -81,4 +87,5 @@ class SeparationTest(unittest.TestCase):
             parent = child
         with self.assertRaises(FileNotFoundError):
             lib.save_split(key, parent, self.folder, dict(meta, stems=["left", "right"]))
-        self.assertEqual([r["mute"] for r in lib.tracks(key)], [0, 1, 1])
+        self.assertEqual([r["is_source"] for r in lib.tracks(key)], [1, 1, 0])
+        self.assertEqual([r["mute"] for r in lib.tracks(key)], [1, 1, 0])

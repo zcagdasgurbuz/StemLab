@@ -95,8 +95,8 @@ class Bridge:
         projects.extend(dict(id=k, name=lib.session_name(path)) for k,path in self._sessions().items())
         return dict(project=key, projects=projects, buffer=self._frames, offline=offline,
                     length=self._mixer.length, rate=RATE, settings=settings,
-                    tracks=[dict(id=k, name=t.name, frames=len(t.samples), peaks=t.peaks)
-                            for k,t in zip(self._ids, tracks)])
+                    tracks=[dict(id=k, name=t.name, source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
+                            for k,t,r in zip(self._ids, tracks, rows)])
 
     def startup(self):
         with self._commands:
@@ -126,6 +126,15 @@ class Bridge:
                     raise ValueError("Create a project first.")
                 self._library.add(self._key, files)
                 return self._load(self._key)
+
+    def reorder(self, key, ids):
+        with self._commands:
+            if key != self._key or not key:
+                raise ValueError("Project changed.")
+            indices = [self._ids.index(tid) for tid in ids]
+            self._library.reorder(key, ids)
+            self._mixer.reorder(indices)
+            self._ids = ids
 
     def mix(self, settings):
         self._mixer.mix(settings)
@@ -226,7 +235,7 @@ class Bridge:
                     raise ValueError("Separated audio is out of sync.")
                 ids = self._library.save_split(self._key, parent, folder, metadata)
                 self._ids.extend(ids)
-                settings = self._mixer.append_muted(tracks)
+                settings = self._mixer.replace_source(self._ids.index(parent), tracks)
                 return dict(settings=settings, tracks=[
                     dict(id=k, name=t.name, frames=length, peaks=t.peaks)
                     for k, t in zip(ids, tracks)])

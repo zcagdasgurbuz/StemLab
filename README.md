@@ -20,7 +20,7 @@ The collapsible sidebar holds New project, Open project and Close project. Recen
 
 Close project saves edits, releases playback and returns to the project screen. Exiting the app with a project open restores it paused at the next launch. Explicitly closing the project leaves the project screen open on restart.
 
-**Add stems** copies selected files to the local library. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix restores settings from when the project was loaded.
+**Add track** copies selected files to the local library. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix returns gain to 0 dB and pan to center, keeping mute and solo choices. Right-click a track to reset just that track. Drag the grip next to its number or use Move up and Move down in the menu. Track order saves with the project.
 
 By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY before launch to choose another folder. Close the app before backing up stemlab.db and objects together. Only one window can write a library at a time. The Git repository excludes library data. See the [storage design](docs/decisions/002-project-storage.md).
 
@@ -34,7 +34,7 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Models
 
-The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. Right-click a track or click its branching arrow to separate it. Choose the outputs to keep. Solo a new track to hear it or split it again.
+The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. Select a track and click Separate in the toolbar, or choose Separate from its right-click menu. Pick the outputs to keep. On success the source is muted and the new stems take its place in playback. You can split those tracks again.
 
 ## Verify
 

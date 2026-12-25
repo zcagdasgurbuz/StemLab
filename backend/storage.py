@@ -107,7 +107,21 @@ class Library:
 
     def tracks(self, key):
         return list(self.db.execute(
-            "SELECT * FROM tracks WHERE project_id=? AND removed_at IS NULL ORDER BY position", (key,)))
+            """SELECT t.*, EXISTS(SELECT 1 FROM operation_tracks o
+                WHERE o.track_id=t.id AND o.direction='in') AS is_source
+                FROM tracks t WHERE project_id=? AND removed_at IS NULL ORDER BY position""", (key,)))
+
+    def reorder(self, key, ids):
+        rows = self.tracks(key)
+        if len(ids) != len(rows) or set(ids) != {r["id"] for r in rows}:
+            raise ValueError("Track list changed. Reopen the project.")
+        with self.db:
+            self.touch(key)
+            # Park active positions below zero to avoid transient UNIQUE collisions.
+            self.db.execute("""UPDATE tracks SET position=-position-1
+                WHERE project_id=? AND removed_at IS NULL""", (key,))
+            self.db.executemany("UPDATE tracks SET position=? WHERE project_id=? AND id=?",
+                                [(r["position"], key, tid) for r, tid in zip(rows, ids)])
 
     def save(self, key, ids, settings):
         if ids != [r["id"] for r in self.tracks(key)] or len(ids) != len(settings):
@@ -148,8 +162,10 @@ class Library:
         return key
 
     def save_split(self, key, parent, folder, metadata):
+        source = next(r for r in self.tracks(key) if r["id"] == parent)
         rows = [(folder / f"{i}.wav", dict(id=uid(), name=stem.replace("-", " ").capitalize(),
-                 mute=True, parent=parent, via=metadata["model"], role=stem))
+                 gain=source["gain_db"], pan=source["pan"], solo=source["solo"],
+                 parent=parent, via=metadata["model"], role=stem))
                 for i,stem in enumerate(metadata["stems"])]
         self._import(key, rows, metadata=metadata)
         return [t["id"] for _,t in rows]
@@ -173,6 +189,9 @@ class Library:
                 groups.setdefault((parent, t.get("via") if parent else None), []).append(t)
             for (parent, model), outputs in groups.items():
                 op = uid()
+                if metadata:
+                    self.db.execute("UPDATE tracks SET mute=1,solo=0 WHERE project_id=? AND id=?",
+                                    (key, parent))
                 kind = "separate" if metadata else ("external_split" if parent else "import")
                 self.db.execute("""INSERT INTO operations
                     (id,project_id,kind,model,model_version,settings,created_at) VALUES (?,?,?,?,?,?,?)""",

@@ -48,7 +48,7 @@
     <div class="line"><b>Output stems</b><button id="allStems">All</button><button id="noStems">None</button></div>
     <input id="findStem" type="search" placeholder="Filter instruments" aria-label="Filter instruments">
     <div id="choices"></div>
-    <div class="line"><small>New tracks start muted.</small><span class="space"></span><button id="splitStart" disabled>Separate</button></div>
+    <div class="line"><small>Stems replace the source in playback.</small><span class="space"></span><button id="splitStart" disabled>Separate</button></div>
   </div>
   <div class="memoryBox"><small>GPU memory · All applications</small><div class="line"><small id="gpuName">GPU memory</small><span class="space"></span><small id="gpuValue"></small></div><progress id="vram" max="1" value="0"></progress></div>
   <small id="modelPath"></small>
@@ -103,7 +103,7 @@
  <button id="toggle" aria-label="Toggle sidebar" aria-expanded="true" title="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg></button>
  <h1 id="title">Projects</h1>
  <span class="space"></span><small id="info"></small>
- <button id="open" hidden>＋ Add stems</button>
+ <button id="open" hidden>＋ Add track</button>
 </header>
 <div id="welcome" hidden>
  <div class="emblem">  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v5m6-10v14m7-20v26m7-20v14m6-10v5" stroke="#82ebc0" stroke-width="3.5" stroke-linecap="round"/></svg>
@@ -121,10 +121,12 @@
   <time id="now">0:00.0</time><small id="end">/ 0:00</small>
   <div id="meter"><div></div></div>
   <span class="space"></span>
+  <small id="selection"></small>
+  <button id="separate" disabled>Separate</button>
 </section>
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
 <div id="desk">
-  <div class="row ruler"><div class="label">TRACKS <span id="count"></span><span class="space"></span><button id="reset">Reset mix</button></div><div id="ticks" class="lane"></div></div>
+  <div class="row ruler"><div class="label">TRACKS <span id="count"></span><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
   <div id="rows"></div>
   <div id="empty">Loading local session…</div>
   <div id="cursor"><div></div></div>
@@ -135,10 +137,17 @@
  <span id="drops" title="Output underruns reported by the audio driver"></span>
 </footer>
 </main>
+<div id="trackMenu" popover="auto" aria-label="Track actions">
+ <button id="menuSeparate">Separate…</button>
+ <button id="resetTrack">Reset gain and pan</button>
+ <hr>
+ <button id="moveUp">Move up</button>
+ <button id="moveDown">Move down</button>
+</div>
 <template id="track">
  <div class="row track">
   <div class="strip">
-   <div class="line"><small class="number"></small><b></b><button class="split" title="Separate track" aria-label="Separate track"><svg viewBox="0 0 24 24"><path d="M3 12h5c5 0 4-7 9-7h4m-4-3 4 3-4 3M8 12c5 0 4 7 9 7h4m-4-3 4 3-4 3"/></svg></button><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button></div>
+   <div class="line"><span class="handle" draggable="true" title="Drag to reorder"><svg width="10" height="18" viewBox="0 0 10 18" fill="currentColor"><path d="M1 2h3v3H1zM6 2h3v3H6zM1 8h3v3H1zM6 8h3v3H6zM1 14h3v3H1zM6 14h3v3H6z"/></svg></span><small class="number"></small><b tabindex="0"></b><small class="source" hidden>Source</small><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button></div>
    <div class="line controls">
     <div><small>Gain <output></output></small><input aria-label="Gain in decibels" type="range" min="0" max="100" step="0.5"></div>
     <div><small>Pan <output></output></small><input aria-label="Stereo balance" type="range" min="-100" max="100"></div>

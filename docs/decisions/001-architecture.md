@@ -15,7 +15,7 @@ StemLab is a personal Windows desktop app for listening to stems, comparing sepa
 
 Use one local object store shared by projects. Hash the exact stored bytes with SHA-256. Stage writes on the same volume, publish immutable files atomically and then commit references in SQLite. A crash may leave unreferenced files. Cleanup is explicit and previewable. Never delete source files.
 
-Mutable tracks reference assets. Record the inputs, model version, settings and outputs of each operation. Keep intermediate results available. Overlapping instrument estimates start muted so adding them cannot double the mix.
+Mutable tracks reference assets. Record the inputs, model version, settings and outputs of each operation. Keep intermediate results available. A completed separation mutes its input and activates the selected outputs together. Overlapping estimates can still sum, so choose outputs carefully.
 
 ## First milestone
 

@@ -244,6 +244,7 @@ function bindModels(){
     const track=session.tracks[source], names=selected()
     if(!names.length)return
     separating=true
+    updateSelection()
     cancelling=false
     cancel.disabled=false
     dialog.close()
@@ -258,7 +259,7 @@ function bindModels(){
         await new Promise(resolve=>setTimeout(resolve,350))
         if(busy||cancelling)continue
         const s=await api.model_status()
-        if(cancelling)break
+        if(busy||cancelling)continue
         if(s.status==='Complete'){
           finishing=busy=true
           cancel.disabled=true
@@ -268,11 +269,13 @@ function bindModels(){
           await flush()
           const result=await api.split_finish()
           const main=document.querySelector('main')!, scroll=main.scrollTop
+          track.source=true
+          selectedId=result.tracks[0].id
           load({...session,tracks:session.tracks.concat(result.tracks),
-            settings:session.settings.concat(result.settings)},mix.concat(result.settings))
+            settings:result.settings},structuredClone(result.settings))
           main.scrollTop=scroll
           state(await api.status())
-          text('message','Added '+names.length+' muted · Solo a stem to listen')
+          text('message','Source muted · Added '+names.length+(names.length===1?' stem':' stems'))
           return
         }
         if(s.status!=='Separating')throw Error(s.error||'Worker stopped.')
@@ -289,6 +292,7 @@ function bindModels(){
       await api.split_cancel().catch(error)
     }finally{
       separating=false
+      updateSelection()
       el('job').hidden=true
       el('desk').inert=false
       if(finishing)busy=false

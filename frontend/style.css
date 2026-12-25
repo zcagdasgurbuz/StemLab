@@ -114,10 +114,25 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 
 #sourceName{display:block;color:var(--mint);overflow-wrap:anywhere;white-space:normal}
 .strip .line{gap:6px}
-.split{display:grid;place-items:center;color:var(--mint)}
+#tools{position:sticky;top:0;z-index:4;background:#0e1014}
+#selection{max-width:18vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#separate{background:#203932;color:var(--mint);border-color:#386557;padding:0 17px}
+.track.selected{box-shadow:inset 0 0 0 1px #82ebc080;background:#19252a}
+.track.selected .strip{background:#213031}
+.strip{cursor:pointer}
+.handle{display:flex;cursor:grab;padding:6px 4px;color:#94a4b3;margin-left:-7px}
+.handle:hover{color:white}
+.source{font:600 11px 'Segoe UI';border:1px solid #526378;border-radius:5px;padding:2px 5px;color:#c1cfdf}
+.track.before{border-top:3px solid var(--mint)}
+.track.after{border-bottom:3px solid var(--mint)}
+#trackMenu{position:fixed;inset:auto;margin:0;width:194px;padding:5px;background:#20252d;border:1px solid #414b59;border-radius:10px;box-shadow:0 8px 24px #0006}
+#trackMenu button{display:block;text-align:left;width:100%;background:none;border:none;font-weight:500}
+#trackMenu button:hover:not(:disabled){background:#303b47}
+#trackMenu hr{border:0;border-top:1px solid #36404b;margin:4px}
+.track{scroll-margin-top:145px}
 #job,#splitBox{padding:14px;background:#101d20;border:1px solid #294b43;border-radius:10px;margin-bottom:16px}
 #jobMeter,#choices input{accent-color:var(--mint)}
-#job{position:sticky;top:0;z-index:2}
+#job{position:sticky;top:78px;z-index:2}
 #jobMeter{width:24%}
 #choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:180px;overflow:auto;margin:10px 0}
 #choices label{display:flex;align-items:center;gap:8px;margin:0;padding:7px;cursor:pointer;overflow-wrap:anywhere}

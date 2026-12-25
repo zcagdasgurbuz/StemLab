@@ -1,9 +1,10 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
-type Session = { project:string|null, projects:{id:string,name:string}[], buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,peaks:number[]}[] }
+type Session = { project:string|null, projects:{id:string,name:string}[], buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,source?:boolean,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
+  reorder(key:string,ids:string[]):Promise<void>
   split_start(id:string,names:string[]):Promise<void>
   split_cancel():Promise<void>
   split_finish():Promise<Pick<Session,'tracks'|'settings'>>
@@ -162,6 +163,93 @@ function navigation(data:Session){
   ;(el('buffer') as HTMLSelectElement).value=previousSize
   document.querySelector('main')!.scrollTop=0
 }
+let selectedId='', dragging=-1
+function selectedIndex(){
+  return session.tracks.findIndex(t=>t.id===selectedId)
+}
+function updateSelection(){
+  const track=session.tracks[selectedIndex()]
+  text('selection',track?.name||'')
+  el('selection').title=track?.name||''
+  ;(el('separate') as HTMLButtonElement).disabled=!track?.frames||separating
+}
+function selectTrack(index:number){
+  selectedId=session.tracks[index]?.id||''
+  document.querySelectorAll('.track').forEach((row,i)=>row.classList.toggle('selected',i===index))
+  updateSelection()
+}
+function resetLevels(index?:number){
+  if(busy||!mix.length)return
+  mix.forEach((s,i)=>{if(index===undefined||i===index){s.gain=0;s.pan=0}})
+  refresh()
+}
+async function moveTrack(from:number,to:number){
+  if(busy||from===to||from<0||to<0||to>=mix.length)return
+  busy=true
+  el('desk').inert=true
+  try{
+    await queue
+    await flush()
+    const order=mix.map((_,i)=>i)
+    order.splice(to,0,...order.splice(from,1))
+    const tracks=order.map(i=>session.tracks[i])
+    const settings=order.map(i=>mix[i])
+    await api.reorder(session.project!,tracks.map(t=>t.id))
+    const main=document.querySelector('main')!, scroll=main.scrollTop
+    load({...session,tracks,settings},structuredClone(settings))
+    main.scrollTop=scroll
+    el('rows').children[to].scrollIntoView({block:'nearest'})
+    savedStatus()
+  }catch(e){error(e)}
+  finally{
+    el('desk').inert=false
+    busy=false
+    if(closing)requestClose()
+  }
+}
+function clearDrop(){
+  document.querySelectorAll('.before,.after').forEach(row=>row.classList.remove('before','after'))
+}
+function bindTrack(row:HTMLElement,i:number){
+  const track=session.tracks[i]
+  row.querySelector<HTMLElement>('.source')!.hidden=!track.source
+  row.onpointerdown=()=>selectTrack(i)
+  row.onfocusin=()=>selectTrack(i)
+  row.onclick=()=>selectTrack(i)
+  row.oncontextmenu=e=>{
+    e.preventDefault()
+    selectTrack(i)
+    const menu=el('trackMenu')
+    ;(el('menuSeparate') as HTMLButtonElement).disabled=separating||!track.frames
+    ;(el('moveUp') as HTMLButtonElement).disabled=i===0
+    ;(el('moveDown') as HTMLButtonElement).disabled=i===mix.length-1
+    menu.showPopover()
+    menu.style.left=Math.max(0,Math.min(e.clientX,innerWidth-menu.offsetWidth-6))+'px'
+    menu.style.top=Math.max(0,Math.min(e.clientY,innerHeight-menu.offsetHeight-6))+'px'
+    menu.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+  }
+  const handle=row.querySelector<HTMLElement>('.handle')!
+  handle.ondragstart=e=>{
+    dragging=i
+    selectTrack(i)
+    e.dataTransfer!.effectAllowed='move'
+    e.dataTransfer!.setData('text/plain',track.name)
+  }
+  handle.ondragend=()=>{dragging=-1;clearDrop()}
+  row.ondragover=e=>{
+    if(dragging<0)return
+    e.preventDefault()
+    clearDrop()
+    if(i!==dragging)row.classList.add(i<dragging?'before':'after')
+  }
+  row.ondrop=e=>{
+    if(dragging<0)return
+    e.preventDefault()
+    clearDrop()
+    moveTrack(dragging,i)
+    dragging=-1
+  }
+}
 function load(data:Session, current?:Setting[]){
   session=data
   mix=current??structuredClone(data.settings)
@@ -171,17 +259,14 @@ function load(data:Session, current?:Setting[]){
   el('cursor').hidden=!data.length
   el('ticks').replaceChildren()
   el('tools').inert=!data.length
-  text('empty','Add stems to start mixing.')
+  text('empty','Add a track to start mixing.')
   text('count',String(data.tracks.length))
   text('info',data.project?'44.1 kHz · Stereo':'')
   text('end','/ '+clock(data.length/data.rate))
   data.tracks.forEach((track,i)=>{
     const row=(el('track') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement
     row.style.setProperty('--color',colors[i%colors.length])
-    const split=row.querySelector<HTMLButtonElement>('.split')!
-    split.disabled=!track.frames
-    split.onclick=()=>selectSource(i)
-    row.oncontextmenu=e=>{e.preventDefault();split.click()}
+    bindTrack(row,i)
     row.querySelector('b')!.textContent=track.name
     row.querySelector('b')!.title=track.name
     row.querySelector('.number')!.textContent=String(i+1).padStart(2,'0')
@@ -200,6 +285,8 @@ function load(data:Session, current?:Setting[]){
     for(const input of [gain,pan])input.ondblclick=()=>{input.value=input===gain?'75':'0';input.dispatchEvent(new Event('input'))}
     el('rows').append(row)
   })
+  if(el('trackMenu').matches(':popover-open'))el('trackMenu').hidePopover()
+  selectTrack(current?Math.max(0,data.tracks.findIndex(t=>t.id===selectedId)):0)
   refresh(false)
   draw()
   if(!current)state({playing:false,frame:0,peak:0,underruns:0})
@@ -327,7 +414,13 @@ window.addEventListener('pywebviewready',()=>{
   el('home').onclick=()=>transport(null,0)
   el('play').onclick=()=>transport(!playing)
   el('stop').onclick=()=>transport(false,0)
-  el('reset').onclick=()=>{if(session?.tracks.length){mix=structuredClone(session.settings);refresh()}}
+  el('reset').onclick=()=>resetLevels()
+  el('separate').onclick=()=>selectSource(selectedIndex())
+  el('menuSeparate').onclick=()=>el('separate').click()
+  el('moveUp').onclick=()=>moveTrack(selectedIndex(),selectedIndex()-1)
+  el('moveDown').onclick=()=>moveTrack(selectedIndex(),selectedIndex()+1)
+  el('resetTrack').onclick=()=>resetLevels(selectedIndex())
+  el('trackMenu').addEventListener('click',()=>el('trackMenu').hidePopover())
   el('desk').onclick=e=>{
     const lane=(e.target as HTMLElement).closest('.lane')
     if(!lane||!session?.length)return
@@ -337,6 +430,7 @@ window.addEventListener('pywebviewready',()=>{
   window.onresize=draw
   window.onkeydown=e=>{
     if((el("modelPanel") as HTMLDialogElement).open||dialog.open||library.open||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
+    if((e.target as HTMLElement).closest('#trackMenu,#separate'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

@@ -78,13 +78,22 @@ class Mixer:
             self.playing = False
             self.peak = 0.
 
-    def append_muted(self, tracks):
-        # Aligned children fit their parent. Existing routes and cursor stay live.
-        settings = [dict(gain=0, pan=0, mute=True, solo=False) for _ in tracks]
+    def replace_source(self, index, children):
+        # Switch all routes together so the render thread crossfades only once.
+        tracks = self.tracks + children
+        settings = [dict(s) for s in self.settings]
+        settings.extend(dict(settings[index], mute=False) for _ in children)
+        settings[index].update(mute=True, solo=False)
+        routes = routing(tracks, settings)
         with self.lock:
-            self.tracks = self.tracks + tracks
-            self.settings = self.settings + settings
+            self.tracks, self.settings, self.routes = tracks, settings, routes
         return settings
+
+    def reorder(self, indices):
+        # Routes hold audio references. A visual move needs no new crossfade.
+        with self.lock:
+            self.tracks = [self.tracks[i] for i in indices]
+            self.settings = [self.settings[i] for i in indices]
 
     def mix(self, settings):
         if settings == self.settings:

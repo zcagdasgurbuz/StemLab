@@ -26,6 +26,14 @@ class StorageTest(unittest.TestCase):
             stream.setparams((1, 2, 44100, 0, "NONE", ""))
             stream.writeframes(bytes(1024))
 
+    def test_reorder_preserves_identity_and_rejects_duplicates(self):
+        self.lib.add(self.key, [self.audio, self.audio, self.audio])
+        a, b, c = [r["id"] for r in self.lib.tracks(self.key)]
+        self.lib.reorder(self.key, [c, a, b])
+        with self.assertRaises(ValueError):
+            self.lib.reorder(self.key, [b, b, c])
+        self.assertEqual([r["id"] for r in self.lib.tracks(self.key)], [c, a, b])
+
     def test_shared_bytes_independent_controls(self):
         other = self.lib.create("Second")
         copy = self.folder / "copy.wav"

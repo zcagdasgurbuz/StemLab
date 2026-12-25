@@ -4,7 +4,7 @@ Core implemented, with archive, cleanup and relink controls deferred · 2026-12-
 
 ## User experience
 
-New Project creates a named empty session. Open Project restores track order, labels and mixer settings, with playback paused. Open Stems adds files to the current project. Start new imports muted when there is already audio in the project. Reopen the last project on launch unless explicitly closed. Keep the output buffer preference device-local.
+New Project creates a named empty session. Open Project restores track order, labels and mixer settings, with playback paused. Add track adds files to the current project. Start new imports muted when there is already audio in the project. Reopen the last project on launch unless explicitly closed. Keep the output buffer preference device-local.
 
 ## One library per Windows user
 

@@ -274,11 +274,15 @@ function bindModels(){
           await flush()
           const result=await api.split_finish()
           const main=document.querySelector('main')!, scroll=main.scrollTop
-          track.source=true
+          const tracks=session.tracks.slice()
+          const index=tracks.findIndex(t=>t.id===track.id)
+          tracks[index]={...tracks[index],source:true}
+          tracks.splice(index+1,0,...result.tracks)
           selectedId=result.tracks[0].id
-          load({...session,tracks:session.tracks.concat(result.tracks),
+          load({...session,tracks,
             settings:result.settings},structuredClone(result.settings))
           main.scrollTop=scroll
+          el("rows").children[index+1].scrollIntoView({block:"nearest"})
           state(await api.status())
           text('message','Source muted · Added '+names.length+(names.length===1?' stem':' stems'))
           return

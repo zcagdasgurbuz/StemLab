@@ -80,9 +80,10 @@ class Mixer:
 
     def replace_source(self, index, children):
         # Switch all routes together so the render thread crossfades only once.
-        tracks = self.tracks + children
+        tracks = self.tracks.copy()
+        tracks[index+1:index+1] = children
         settings = [dict(s) for s in self.settings]
-        settings.extend(dict(settings[index], mute=False) for _ in children)
+        settings[index+1:index+1] = [dict(settings[index], mute=False) for _ in children]
         settings[index].update(mute=True, solo=False)
         routes = routing(tracks, settings)
         with self.lock:

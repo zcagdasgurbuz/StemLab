@@ -1,12 +1,12 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,legacy?:boolean}
 type Lists = {projects:Project[],trash:Project[]}
-type Session = Lists & { project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,parent?:string|null,source?:boolean,peaks:number[]}[] }
+type Session = Lists & { project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
-  reorder(key:string,ids:string[]):Promise<void>
+  reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
   split_start(id:string,names:string[]):Promise<void>
   split_cancel():Promise<void>
   split_finish():Promise<Pick<Session,'tracks'|'settings'>>
@@ -212,18 +212,74 @@ function resetLevels(index?:number){
   mix.forEach((s,i)=>{if(index===undefined||i===index){s.gain=0;s.pan=0}})
   refresh()
 }
-async function moveTrack(from:number,to:number){
-  if(busy||from===to||from<0||to<0||to>=mix.length)return
+const collapsed=new Set<string>()
+let depths:number[]=[], parents:number[]=[]
+function layoutGroups(){
+  const indices=new Map<string,number>()
+  depths=[]
+  parents=[]
+  session.tracks.forEach((track,i)=>{
+    const parent=indices.get(track.group??'')??-1
+    parents.push(parent)
+    depths.push(parent<0?0:depths[parent]+1)
+    indices.set(track.id,i)
+  })
+}
+function afterGroup(i:number){
+  let end=i+1
+  while(end<depths.length&&depths[end]>depths[i])end++
+  return end
+}
+function sibling(i:number,step:number){
+  let j=i+step
+  while(j>=0&&j<depths.length&&depths[j]>depths[i])j+=step
+  return depths[j]===depths[i]?j:-1
+}
+function foldRows(){
+  const rows=el('rows').children
+  session.tracks.forEach((track,i)=>{
+    const p=parents[i], row=rows[i] as HTMLElement
+    row.hidden=p>=0&&((rows[p] as HTMLElement).hidden||collapsed.has(session.tracks[p].id))
+    const button=row.querySelector<HTMLButtonElement>('.fold')!
+    if(button.hidden)return
+    const open=!collapsed.has(track.id)
+    button.setAttribute('aria-expanded',String(open))
+    const count=afterGroup(i)-i-1
+    button.textContent=(open?'▾ ':'▸ ')+count+(count===1?' track':' tracks')
+    button.title=(open?'Collapse ':'Expand ')+track.name
+  })
+}
+function revealTrack(index:number){
+  for(let p=parents[index];p>=0;p=parents[p])collapsed.delete(session.tracks[p].id)
+}
+function moveSelected(action:string){
+  const i=selectedIndex()
+  const prev=sibling(i,-1), next=sibling(i,1)
+  const group=session.tracks[i].group
+  if(action==='moveUp'&&prev>=0)return moveTrack(i,prev,group)
+  if(action==='moveDown'&&next>=0)return moveTrack(i,afterGroup(next),group)
+  if(action==='nest'&&prev>=0)return moveTrack(i,i,session.tracks[prev].id)
+  if(action==='outdent'&&parents[i]>=0)return moveTrack(i,afterGroup(parents[i]),session.tracks[parents[i]].group)
+}
+async function moveTrack(from:number,slot:number,group:string|null){
+  if(busy||from<0||from>=mix.length)return
+  const end=afterGroup(from)
+  if(slot<0||slot>mix.length||(slot>from&&slot<end))return
+  if((slot===from||slot===end)&&group===session.tracks[from].group)return
   busy=true
   el('desk').inert=true
   try{
     await queue
     await flush()
     const order=mix.map((_,i)=>i)
-    order.splice(to,0,...order.splice(from,1))
+    const block=order.splice(from,end-from)
+    const to=slot>from?slot-block.length:slot
+    order.splice(to,0,...block)
     const tracks=order.map(i=>session.tracks[i])
+    tracks[to]={...tracks[to],group}
     const settings=order.map(i=>mix[i])
-    await api.reorder(session.project!,tracks.map(t=>t.id))
+    await api.reorder(session.project!,tracks.map(t=>t.id),tracks[to].id,group)
+    selectedId=tracks[to].id
     const main=document.querySelector('main')!, scroll=main.scrollTop
     load({...session,tracks,settings},structuredClone(settings))
     main.scrollTop=scroll
@@ -241,7 +297,28 @@ function clearDrop(){
 }
 function bindTrack(row:HTMLElement,i:number){
   const track=session.tracks[i]
-  row.querySelector<HTMLElement>('.source')!.hidden=!track.source
+  const parent=parents[i]
+  const hasChildren=afterGroup(i)>i+1
+  const grouped=parent>=0||hasChildren
+  row.classList.toggle('grouped',grouped)
+  row.classList.toggle('nested',parent>=0)
+  row.querySelector<HTMLElement>('.source')!.hidden=!track.source||grouped
+  row.querySelector<HTMLElement>('.groupBar')!.hidden=!grouped
+  const context=row.querySelector<HTMLElement>('.context')!
+  if(parent>=0){
+    row.style.setProperty('--indent',Math.min(5,depths[i]-1)*10+'px')
+    row.style.setProperty('--group-color',colors[parent%colors.length])
+    context.textContent=(parent+1)+' · '+session.tracks[parent].name
+  }else context.textContent=track.source?'Source':'Group'
+  context.title=context.textContent||''
+  const fold=row.querySelector<HTMLButtonElement>('.fold')!
+  fold.hidden=!hasChildren
+  fold.onclick=()=>{
+    if(collapsed.has(track.id))collapsed.delete(track.id)
+    else collapsed.add(track.id)
+    foldRows()
+    draw()
+  }
   row.onpointerdown=()=>selectTrack(i)
   row.onfocusin=()=>selectTrack(i)
   row.onclick=()=>selectTrack(i)
@@ -250,8 +327,12 @@ function bindTrack(row:HTMLElement,i:number){
     selectTrack(i)
     const menu=el('trackMenu')
     ;(el('menuSeparate') as HTMLButtonElement).disabled=separating||!track.frames
-    ;(el('moveUp') as HTMLButtonElement).disabled=i===0
-    ;(el('moveDown') as HTMLButtonElement).disabled=i===mix.length-1
+    const previous=sibling(i,-1)
+    ;(el('moveUp') as HTMLButtonElement).disabled=previous<0
+    ;(el('moveDown') as HTMLButtonElement).disabled=sibling(i,1)<0
+    ;(el('nest') as HTMLButtonElement).disabled=previous<0
+    el('nest').title=previous<0?'':session.tracks[previous].name
+    ;(el('outdent') as HTMLButtonElement).disabled=parent<0
     menu.showPopover()
     menu.style.left=Math.max(0,Math.min(e.clientX,innerWidth-menu.offsetWidth-6))+'px'
     menu.style.top=Math.max(0,Math.min(e.clientY,innerHeight-menu.offsetHeight-6))+'px'
@@ -269,18 +350,28 @@ function bindTrack(row:HTMLElement,i:number){
     if(dragging<0)return
     e.preventDefault()
     clearDrop()
-    if(i!==dragging)row.classList.add(i<dragging?'before':'after')
+    if(i>=dragging&&i<afterGroup(dragging))return
+    if(i<dragging)row.classList.add('before')
+    else{
+      let last=afterGroup(i)-1
+      const rows=el('rows').children
+      while(last>i&&(rows[last] as HTMLElement).hidden)last--
+      rows[last].classList.add('after')
+    }
   }
   row.ondrop=e=>{
     if(dragging<0)return
     e.preventDefault()
     clearDrop()
-    moveTrack(dragging,i)
+    if(i<dragging||i>=afterGroup(dragging)){
+      moveTrack(dragging,i<dragging?i:afterGroup(i),track.group)
+    }
     dragging=-1
   }
 }
 function load(data:Session, current?:Setting[]){
   session=data
+  layoutGroups()
   mix=current??structuredClone(data.settings)
   el('rows').replaceChildren()
   navigation(data)
@@ -316,6 +407,8 @@ function load(data:Session, current?:Setting[]){
   })
   if(el('trackMenu').matches(':popover-open'))el('trackMenu').hidePopover()
   selectTrack(current?Math.max(0,data.tracks.findIndex(t=>t.id===selectedId)):0)
+  revealTrack(selectedIndex())
+  foldRows()
   refresh(false)
   draw()
   if(!current)state({playing:false,frame:0,peak:0,underruns:0})
@@ -493,8 +586,7 @@ window.addEventListener('pywebviewready',()=>{
   el('reset').onclick=()=>resetLevels()
   el('separate').onclick=()=>selectSource(selectedIndex())
   el('menuSeparate').onclick=()=>el('separate').click()
-  el('moveUp').onclick=()=>moveTrack(selectedIndex(),selectedIndex()-1)
-  el('moveDown').onclick=()=>moveTrack(selectedIndex(),selectedIndex()+1)
+  for(const action of ['moveUp','moveDown','nest','outdent'])el(action).onclick=()=>moveSelected(action)
   el('resetTrack').onclick=()=>resetLevels(selectedIndex())
   el('trackMenu').addEventListener('click',()=>el('trackMenu').hidePopover())
   el('desk').onclick=e=>{

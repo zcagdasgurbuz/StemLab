@@ -115,7 +115,7 @@ class Bridge:
         self._key, self._ids = key, [r["id"] for r in rows]
         return dict(project=key, **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
                     length=self._mixer.length, rate=RATE, settings=settings,
-                    tracks=[dict(id=k, name=t.name, parent=r["parent_name"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
+                    tracks=[dict(id=k, name=t.name, parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
                             for k,t,r in zip(self._ids, tracks, rows)])
 
     def startup(self):
@@ -152,12 +152,12 @@ class Bridge:
                 self._library.add(self._key, files)
                 return self._load(self._key)
 
-    def reorder(self, key, ids):
+    def reorder(self, key, ids, moved, group):
         with self._commands:
             if key != self._key or not key:
                 raise ValueError("Project changed.")
             indices = [self._ids.index(tid) for tid in ids]
-            self._library.reorder(key, ids)
+            self._library.reorder(key, ids, moved, group)
             self._mixer.reorder(indices)
             self._ids = ids
 
@@ -259,10 +259,12 @@ class Bridge:
                 if any(len(t.samples) != length for t in tracks):
                     raise ValueError("Separated audio is out of sync.")
                 ids = self._library.save_split(self._key, parent, folder, metadata)
-                self._ids.extend(ids)
-                settings = self._mixer.replace_source(self._ids.index(parent), tracks)
+                index = self._ids.index(parent)
+                name = self._mixer.tracks[index].name
+                self._ids[index+1:index+1] = ids
+                settings = self._mixer.replace_source(index, tracks)
                 return dict(settings=settings, tracks=[
-                    dict(id=k, name=t.name, parent=self._mixer.tracks[self._ids.index(parent)].name, frames=length, peaks=t.peaks)
+                    dict(id=k, name=t.name, parent=name, group=parent, frames=length, peaks=t.peaks)
                     for k, t in zip(ids, tracks)])
             finally:
                 self._models.reset_job()

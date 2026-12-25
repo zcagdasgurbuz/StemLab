@@ -165,10 +165,13 @@
  <hr>
  <button id="moveUp">Move up</button>
  <button id="moveDown">Move down</button>
+ <button id="nest">Nest under previous</button>
+ <button id="outdent">Move out one level</button>
 </div>
 <template id="track">
  <div class="row track">
   <div class="strip">
+   <div class="groupBar" hidden><small class="context"></small><button class="fold" hidden></button></div>
    <div class="line"><span class="handle" draggable="true" title="Drag to reorder"><svg width="10" height="18" viewBox="0 0 10 18" fill="currentColor"><path d="M1 2h3v3H1zM6 2h3v3H6zM1 8h3v3H1zM6 8h3v3H6zM1 14h3v3H1zM6 14h3v3H6z"/></svg></span><small class="number"></small><b tabindex="0"></b><small class="source" hidden>Source</small><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button></div>
    <div class="line controls">
     <div><small>Gain <output></output></small><input aria-label="Gain in decibels" type="range" min="0" max="100" step="0.5"></div>

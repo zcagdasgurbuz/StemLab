@@ -88,6 +88,40 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(len(self.lib.tracks(self.key)), 1)
         self.assertFalse(list(self.lib.staging.iterdir()))
 
+    def test_nested_split_and_manual_groups_keep_separate_history(self):
+        lib, key = self.lib, self.key
+        lib.add(key, [self.audio, self.audio])
+        source, other = [r["id"] for r in lib.tracks(key)]
+        for i in range(2):
+            shutil.copyfile(self.audio, self.folder / f"{i}.wav")
+
+        def split(parent, *names):
+            meta = dict(stems=names, model="fixture", sha256="a"*64)
+            return lib.save_split(key, parent, self.folder, meta)
+
+        def order():
+            return [r["id"] for r in lib.tracks(key)]
+
+        guitar, piano = split(source, "guitar", "piano")
+        lead, rhythm = split(guitar, "lead", "rhythm")
+        self.assertEqual(order(), [source, guitar, lead, rhythm, piano, other])
+        # Nest a whole branch under its previous sibling.
+        ids = [source, piano, guitar, lead, rhythm, other]
+        lib.reorder(key, ids, guitar, piano)
+        self.assertEqual(order(), ids)
+        self.assertEqual(lib.tracks(key)[2]["group_id"], piano)
+        self.assertEqual(lib.tracks(key)[2]["parent_name"], "source")
+        with self.assertRaises(ValueError):
+            lib.reorder(key, ids, piano, lead)
+        with self.assertRaises(ValueError):
+            lib.reorder(key, [source, piano, guitar, lead, other, rhythm])
+        self.assertEqual(order(), ids)
+        lib.reorder(key, ids, guitar, None)
+        self.assertIsNone(lib.tracks(key)[2]["group_id"])
+        extra, = split(guitar, "extra")
+        self.assertEqual(order(), [source, piano, guitar, extra, lead, rhythm, other])
+        self.assertFalse(lib.db.execute("PRAGMA foreign_key_check").fetchall())
+
     def test_legacy_links_survive_restart(self):
         folder = self.folder / "Audio"
         folder.mkdir()

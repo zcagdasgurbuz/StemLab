@@ -24,6 +24,12 @@ Close project saves edits, releases playback and returns to the project screen. 
 
 **Add track** copies selected files to the local library. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix returns gain to 0 dB and pan to center, keeping mute and solo choices. Right-click a track to reset just that track. Drag the grip next to its number or use Move up and Move down in the menu. Track order saves with the project.
 
+### Track groups
+
+Each separation puts new tracks directly under its source. Older projects group existing stems by their recorded source when opened. The small label above a nested track names its current group. Click the count to collapse or expand that branch. Hidden tracks keep playing.
+
+Move up and Move down swap whole branches at the same level. Drag the grip to place a branch before or after another one at the destination level. **Nest under previous** makes the preceding sibling its group. **Move out one level** places the branch after its current group. Manual grouping preserves the original separation history shown in Separate.
+
 By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY before launch to choose another folder. Close the app before backing up stemlab.db and objects together. Only one window can write a library at a time. The Git repository excludes library data. See the [storage design](docs/decisions/002-project-storage.md).
 
 ## Listen

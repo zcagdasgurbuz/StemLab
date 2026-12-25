@@ -41,6 +41,11 @@ class Library:
                 self.db.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf8"))
             elif version != 1:
                 raise RuntimeError("This library needs a newer version of StemLab.")
+            # A missing override follows the recorded split. NULL explicitly means top level.
+            self.db.execute("""CREATE TABLE IF NOT EXISTS track_groups(
+                track_id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL, group_id TEXT,
+                FOREIGN KEY(project_id,track_id) REFERENCES tracks(project_id,id),
+                FOREIGN KEY(project_id,group_id) REFERENCES tracks(project_id,id))""")
         except Exception:
             self.close()
             raise
@@ -118,27 +123,52 @@ class Library:
             raise ValueError("Project unavailable")
 
     def tracks(self, key):
-        return list(self.db.execute(
-            """SELECT t.*, parent.name AS parent_name, EXISTS(SELECT 1 FROM operation_tracks o
+        rows = self.db.execute(
+            """SELECT t.*, parent.name AS parent_name,
+                CASE WHEN g.track_id IS NULL THEN parent.id ELSE g.group_id END AS group_id, EXISTS(SELECT 1 FROM operation_tracks o
                 WHERE o.track_id=t.id AND o.direction='in') AS is_source
                 FROM tracks t
+                LEFT JOIN track_groups g ON g.track_id=t.id
                 LEFT JOIN operation_tracks result ON result.track_id=t.id AND result.direction='out'
                 LEFT JOIN operation_tracks input ON input.operation_id=result.operation_id
                     AND input.direction='in' AND input.ordinal=0
                 LEFT JOIN tracks parent ON parent.id=input.track_id
-                WHERE t.project_id=? AND t.removed_at IS NULL ORDER BY t.position""", (key,)))
+                WHERE t.project_id=? AND t.removed_at IS NULL ORDER BY t.position""", (key,))
+        children = {}
+        for row in rows:
+            children.setdefault(row["group_id"], []).append(row)
+        ordered = []
+        pending = list(reversed(children.pop(None, [])))
+        while pending:
+            row = pending.pop()
+            ordered.append(row)
+            pending.extend(reversed(children.pop(row["id"], [])))
+        if children:
+            raise ValueError("Invalid track group or circular nesting.")
+        return ordered
 
-    def reorder(self, key, ids):
+    def _positions(self, key, ids):
+        # Park active positions below zero to avoid transient UNIQUE collisions.
+        self.db.execute("""UPDATE tracks SET position=-position-1
+            WHERE project_id=? AND removed_at IS NULL""", (key,))
+        self.db.executemany("UPDATE tracks SET position=? WHERE project_id=? AND id=?",
+                            [(i, key, tid) for i, tid in enumerate(ids)])
+
+    def reorder(self, key, ids, moved=None, group=None):
         rows = self.tracks(key)
         if len(ids) != len(rows) or set(ids) != {r["id"] for r in rows}:
             raise ValueError("Track list changed. Reopen the project.")
         with self.db:
             self.touch(key)
-            # Park active positions below zero to avoid transient UNIQUE collisions.
-            self.db.execute("""UPDATE tracks SET position=-position-1
-                WHERE project_id=? AND removed_at IS NULL""", (key,))
-            self.db.executemany("UPDATE tracks SET position=? WHERE project_id=? AND id=?",
-                                [(r["position"], key, tid) for r, tid in zip(rows, ids)])
+            if moved is not None:
+                if moved not in ids or (group is not None and group not in ids):
+                    raise ValueError("Unknown track or group.")
+                self.db.execute("""INSERT INTO track_groups(track_id,project_id,group_id)
+                    VALUES(?,?,?) ON CONFLICT(track_id) DO UPDATE SET group_id=excluded.group_id""",
+                    (moved, key, group))
+            self._positions(key, ids)
+            if [r["id"] for r in self.tracks(key)] != ids:
+                raise ValueError("Keep each group together.")
 
     def save(self, key, ids, settings):
         if ids != [r["id"] for r in self.tracks(key)] or len(ids) != len(settings):
@@ -193,6 +223,10 @@ class Library:
             if new_name:
                 self.db.execute("INSERT INTO projects VALUES (?,?,?,NULL)", (key, new_name, time_ns()))
             self.touch(key)
+            if metadata:
+                order = [r["id"] for r in self.tracks(key)]
+                insert = order.index(rows[0][1]["parent"]) + 1
+                order[insert:insert] = [t["id"] for _, t in rows]
             pos = self.db.execute("SELECT coalesce(max(position),-1)+1 FROM tracks WHERE project_id=?",
                                   (key,)).fetchone()[0]
             groups = {}
@@ -204,6 +238,8 @@ class Library:
                 pos += 1
                 parent = t.get("parent")
                 groups.setdefault((parent, t.get("via") if parent else None), []).append(t)
+            if metadata:
+                self._positions(key, order)
             for (parent, model), outputs in groups.items():
                 op = uid()
                 if metadata:

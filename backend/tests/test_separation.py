@@ -69,6 +69,16 @@ class SeparationTest(unittest.TestCase):
         self.assertTrue(m.settings[0]["solo"])
         self.assertEqual(m.settings[0]["gain"], -4)
 
+    def test_middle_split_keeps_sibling_settings_aligned(self):
+        sf.write(self.source, np.zeros(20), RATE)
+        tracks = [Track.read(self.source, name) for name in ("source", "guitar", "piano")]
+        mixer = Mixer()
+        mixer.load(tracks, [dict(gain=g, pan=0, mute=False, solo=False) for g in (-1,-2,-3)])
+        settings = mixer.replace_source(1, [Track.read(self.source, "lead")])
+        self.assertEqual([t.name for t in mixer.tracks], ["source", "guitar", "lead", "piano"])
+        self.assertEqual([s["gain"] for s in settings], [-1,-2,-2,-3])
+        self.assertEqual([s["mute"] for s in settings], [False, True, False, False])
+
     def test_recursive_storage_and_missing_output(self):
         sf.write(self.source, np.zeros(20), RATE)
         lib = Library(self.folder / "library")

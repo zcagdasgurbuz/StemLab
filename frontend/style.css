@@ -209,6 +209,9 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #usageBar,#usageLegend{display:flex;gap:14px;margin:13px 0}
 #usageBar{height:10px;gap:0;background:#30353d;border-radius:6px;overflow:hidden}
 #usageLegend span{border-left:4px solid;padding-left:7px;font-variant-numeric:tabular-nums}
+#audioBreakdown{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 10px;padding:12px;background:#10151a;border-radius:9px;color:#aab5c2;font-size:12px}
+#audioBreakdown>div>div{margin-top:4px;color:white;font:600 15px 'Segoe UI'}
+#usageReview{flex-wrap:wrap}
 #usageSavings{margin:10px 0 16px}
 #usageReview{background:#10151a;padding:12px 15px;border-radius:10px}
 #usageTabs{margin:20px 0 10px}

@@ -35,10 +35,12 @@ class StorageUsageTests(unittest.TestCase):
         self.lib.add(second, [self.source, self.source])
         self.lib.set_deleted(second, True)
         usage = inventory(self.lib)
+        self.assertEqual(usage["assets"][0]["status"], "Active")
         self.assertEqual(usage["audio"], self.size)
         self.assertEqual(usage["saved"], self.size * 2)
         self.assertEqual([p["shared"] for p in usage["projects"]], [self.size]*2)
         edit_tracks(self.lib, self.key, [self.track], "remove")
+        self.assertEqual(inventory(self.lib)["assets"][0]["status"], "Trash only")
         with self.assertRaises(ValueError):
             cleanup(self.lib, self.preview)
         self.assertTrue(self.path.exists())
@@ -67,7 +69,7 @@ class StorageUsageTests(unittest.TestCase):
             stream.writeframes(bytes(2048))
         self.lib.save_split(self.key, self.track, self.source.parent, dict(stems=["child"], model="test"))
         edit_tracks(self.lib, self.key, [self.track], "remove")
-        self.assertIn("Removed track", [a["status"] for a in inventory(self.lib)["assets"]])
+        self.assertIn("Removed tracks", [a["status"] for a in inventory(self.lib)["assets"]])
         with self.assertRaises(ValueError):
             cleanup(self.lib, self.preview)
 

@@ -1,7 +1,7 @@
 type AudioAsset = {digest:string,stamp:string,size:number,names:string[],projects:string[],copies:number,status:string}
 type StorageReport = {
   audio:number,models:number,cache:number,saved:number,missing:number,assets:AudioAsset[],staging:Pick<AudioAsset,"digest"|"stamp"|"names"|"size">[],
-  projects:{name:string,trash:boolean,size:number,shared:number,tracks:number}[]
+  projects:{name:string,trash:boolean,size:number,shared:number,tracks:number,removed:number}[]
 }
 
 function readableSize(n:number){
@@ -36,14 +36,14 @@ function bindStorage(){
       text('usageNote','One row per stored copy. Shared files count once in the total.')
       for(const a of data.assets){
         const label=a.names.join(', ')||'Unattached audio'
-        const detail=[a.status,...a.projects,a.digest.slice(0,12)].join(' · ')
+        const detail=[a.status,...(a.projects.length>1?['Shared']:[]),...a.projects,a.digest.slice(0,12)].join(' · ')
         if((label+' '+detail).toLowerCase().includes(filter.value.trim().toLowerCase()))
           row('usageRows',label,detail,a.size)
       }
     }else{
-      text('usageNote','Project sizes include shared audio, removed tracks and projects in Trash.')
+      text('usageNote','Each project includes its shared files and removed tracks. The total counts each file once.')
       for(const p of data.projects)row('usageRows',p.name,
-        (p.trash?'Trash · ':'')+p.tracks+(p.tracks===1?' track':' tracks')+(p.shared?' · '+readableSize(p.shared)+' shared':''),p.size)
+        (p.trash?'Trash · ':'')+p.tracks+(p.tracks===1?' track':' tracks')+(p.removed?' · '+p.removed+' removed':'')+(p.shared?' · '+readableSize(p.shared)+' shared':''),p.size)
     }
     if(!el('usageRows').children.length)text('usageRows',files?'No matching audio files.':'No projects yet.')
   }
@@ -66,10 +66,20 @@ function bindStorage(){
         el('usageBar').append(bar)
         el('usageLegend').append(key)
       }
+      const breakdown=el('audioBreakdown')
+      breakdown.replaceChildren()
+      for(const status of ['Active','Trash only','Removed tracks','Unused']){
+        const group=data.assets.filter(a=>a.status===status)
+        const label=document.createElement('div'),value=document.createElement('div')
+        label.textContent=status+' ('+group.length+')'
+        value.textContent=readableSize(group.reduce((sum,a)=>sum+a.size,0))
+        label.append(value)
+        breakdown.append(label)
+      }
       text('usageSavings',readableSize(data.saved)+' saved by reusing identical audio across tracks.')
       unused=[...data.assets.filter(a=>a.status==='Unused'),...data.staging]
       const size=unused.reduce((sum,a)=>sum+a.size,0)
-      text('unusedSize',unused.length?readableSize(size)+' unused':'No unused files')
+      text('unusedSize',unused.length?readableSize(size)+' unused':'No unused files · Trash and removed tracks are retained')
       ;(el('reviewUnused') as HTMLButtonElement).disabled=!unused.length
       text('cleanupSummary','Delete '+unused.length+(unused.length===1?' file':' files')+' totaling '+readableSize(size)+'? This cannot be undone.')
       text('storageMessage',[message,data.missing?data.missing+' missing audio files excluded.':''].filter(Boolean).join(' '))

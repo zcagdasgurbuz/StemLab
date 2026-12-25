@@ -61,17 +61,22 @@ def inventory(lib):
     # Every persisted track, including tombstones, protects its audio.
     # Undo and redo only reactivate existing rows.
     rows = lib.db.execute("SELECT project_id, digest, name, removed_at FROM tracks")
-    projects = {key: dict(name=name, trash=deleted is not None, size=0, shared=0, tracks=0)
+    projects = {key: dict(name=name, trash=deleted is not None, size=0, shared=0, tracks=0, removed=0)
                 for key, name, deleted in lib.db.execute("SELECT id,name,archived_at FROM projects ORDER BY name")}
     owners = defaultdict(set)
     labels = defaultdict(set)
     uses = defaultdict(int)
+    active = set()
     for key, digest, name, removed in rows:
         labels[digest].add(name)
         owners[digest].add(key)
         if removed is None:
             projects[key]["tracks"] += 1
             uses[digest] += 1
+            if not projects[key]["trash"]:
+                active.add(digest)
+        else:
+            projects[key]["removed"] += 1
 
     assets = []
     for path in objects(lib):
@@ -82,11 +87,13 @@ def inventory(lib):
             projects[key]["size"] += size
             if len(keys) > 1:
                 projects[key]["shared"] += size
-        status = "In use" if uses[digest] else "Removed track"
-        if len(keys) > 1:
-            status = "Shared"
-        elif not keys:
-            status = "Unused"
+        # Assign each physical copy to its highest-priority use.
+        if digest in active:
+            status = "Active"
+        elif uses[digest]:
+            status = "Trash only"
+        else:
+            status = "Removed tracks" if keys else "Unused"
         assets.append(dict(digest=digest, size=size, names=sorted(labels[digest]),
                            projects=sorted(projects[k]["name"] for k in keys),
                            status=status, copies=uses[digest], stamp=identity(path)))

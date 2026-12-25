@@ -1,11 +1,13 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,legacy?:boolean}
 type Lists = {projects:Project[],trash:Project[]}
-type Session = Lists & { project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
+type Session = Lists & { analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
+  analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean):Promise<{data:AnalysisMap,cached:boolean}>
+  analysis_cancel():Promise<void>
   trash_preview(key:string|null):Promise<TrashPlan>
   trash_delete(key:string|null,preview:TrashPlan):Promise<{removed:number,failed:number,lists:Lists}>
   storage_report():Promise<StorageReport>
@@ -94,6 +96,7 @@ async function historyStep(direction:string){
 function state(s:State){
   historyButtons(s)
   playing=s.playing
+  musicPosition(s.frame/session.rate)
   text('play',playing?'Ⅱ':'▶')
   text('now',clock(s.frame/session.rate,true))
   if(session.length)el('cursor').style.left='calc(var(--strip) + (100% - var(--strip)) * '+s.frame/session.length+')'
@@ -123,7 +126,7 @@ function draw(){
     tick.textContent=clock(t,step<1)
     el('ticks').append(tick)
   }
-  document.querySelectorAll('canvas').forEach((c,i)=>{
+  document.querySelectorAll<HTMLCanvasElement>('.track canvas').forEach((c,i)=>{
     c.width=Math.round(c.clientWidth*devicePixelRatio)
     const w=Math.round(c.width*session.tracks[i].frames/session.length)
     const h=c.height=Math.round(c.clientHeight*devicePixelRatio)
@@ -138,6 +141,7 @@ function draw(){
       ctx.fillRect(x,(h-height)/2,1,height)
     }
   })
+  drawMusic()
 }
 let nextGesture=0
 function refresh(send=true,gesture?:number){
@@ -242,6 +246,7 @@ function updateSelection(){
   ;(el('merge') as HTMLButtonElement).disabled=separating
   ;(el('export') as HTMLButtonElement).disabled=separating||!session.length
   el('selection').title=track?.name||''
+  updateMusicSelection()
   ;(el('separate') as HTMLButtonElement).disabled=!track?.frames||separating
 }
 function selectTrack(index:number,e?:MouseEvent|KeyboardEvent){
@@ -584,6 +589,7 @@ async function poll(){
 window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
   bindModels()
+  bindAnalysis()
   bindStorage()
   bindActions()
   const buffer=el('buffer') as HTMLSelectElement
@@ -686,7 +692,7 @@ window.addEventListener('pywebviewready',()=>{
       return
     }
     if(document.querySelector("dialog[open]")||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
-    if((e.target as HTMLElement).closest('#trackMenu,#separate,#merge,#export,#history'))return
+    if((e.target as HTMLElement).closest('#musicBar,#trackMenu,#separate,#merge,#export,#history'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

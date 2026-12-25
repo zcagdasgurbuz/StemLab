@@ -191,7 +191,7 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .track.grouped .groupBar{overflow:hidden}
 #job,#splitBox{padding:14px;background:#101d20;border:1px solid #294b43;border-radius:10px;margin-bottom:16px}
 #jobMeter,#choices input{accent-color:var(--mint)}
-#job{position:sticky;top:78px;z-index:2}
+#job{position:sticky;top:123px;z-index:2}
 #jobMeter{width:24%}
 #choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:180px;overflow:auto;margin:10px 0}
 #choices label{display:flex;align-items:center;gap:8px;margin:0;padding:7px;cursor:pointer;overflow-wrap:anywhere}
@@ -233,3 +233,29 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #purgePanel p{line-height:1.5}
 #emptyTrash,.storageProject button:nth-of-type(2){color:#ffb6ac}
 #purgeConfirm,#cleanupConfirm{color:#ffb6ac;background:#48292b;border-color:#754044}
+
+#musicBar{position:sticky;top:78px;background:#0e1014;z-index:3;flex-wrap:wrap;gap:7px;padding:4px 0 12px;color:#a9b6c7;font-size:13px}
+#musicBar button{height:29px;padding:0 10px;font-size:12px}
+#analyze,#musicBar button[aria-pressed=true]{color:var(--mint);background:#192e2b;border-color:#2f5449}
+#musicSource,#analysisFields select,#musicFields input{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
+#musicSource{max-width:160px;font:13px 'Segoe UI';padding:4px}
+#liveHarmony{font-weight:600;color:var(--mint);min-width:146px}
+#liveHarmony:empty{display:none}
+#musicBar:has(#musicSource:not([hidden])) #liveHarmony{display:block}
+#analysisPanel{width:490px;max-height:88vh;overflow:auto}
+#analysisFields{padding:0;border:0;margin:18px 0;display:grid;gap:12px;min-width:0}
+#analysisFields label{font-size:13px;color:#d4dee6}
+#analysisFields small,#analysisStatus{line-height:1.5}
+#analysisFields input{accent-color:var(--mint)}
+#analysisFields select,#musicFields input{display:block;width:100%;margin-top:6px;min-width:0;user-select:text}
+#analysisFields .line{gap:14px;flex-wrap:wrap}
+#musicFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#estimates{margin:0;padding:10px;background:#182d2a;color:var(--mint);border-radius:6px;font-size:13px}
+#estimates:empty{display:none}
+#chordRow{height:29px;border-top:1px solid var(--edge);background:#151f21}
+#chordLane,#ticks{overflow:hidden}
+#chordLane small{position:absolute;top:6px;z-index:1;pointer-events:none;color:#b1f6db;font-weight:600;font-size:12px}
+#chordLane span:hover{background:#38705e}
+#chordLane span{position:absolute;top:3px;height:23px;overflow:hidden;text-align:center;background:#29423e;border-left:1px solid #15201e;font:600 12px/23px 'Segoe UI';color:#99ebcd}
+#ticks:has(.barNumber) span{top:4px}
+#ticks span.barNumber{top:21px;color:var(--mint);font-size:11px}

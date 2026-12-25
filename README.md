@@ -75,6 +75,16 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 - Pause playback, then open Settings at the bottom of the sidebar to change the audio buffer. Try 1024 frames first, 2048 for more scheduling headroom or 512 for lower latency. Settings shows output latency. The footer shows any reported underruns. Changing buffer size resets the counter. StemLab remembers the buffer size across launches.
 - The meter turns red above full scale. Reduce gain on overlapping tracks. Waveforms are individually scaled.
 
+## Analyze in the mixer
+
+Select a full mix and click **Analyze**. Enable **Use as the song reference** and select Tempo and Key, chords & tuning. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run Melody separately. Each waveform shows its own pitch contour. The live note follows the selected track, and the live chord follows the analysis dropdown.
+
+Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. The dropdown switches between analyzed sources. Reopen Analyze on a track to see its original estimates or change its settings. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.
+
+The local CPU worker estimates a steady tempo and beat phase from spectral flux. It cannot identify downbeats or changing tempos reliably. Meter defaults to 4/4. Pitch-class profiles estimate major/minor keys and triads. Tuning is an estimate relative to A4. Melody uses autocorrelation for one dominant pitch, so chords and overlapping instruments can produce incorrect notes. Short, silent or ambiguous passages may have no estimates. Review results by ear before transcribing.
+
+The library caches results by audio digest, algorithm version, analysis selection and tuning. Track-specific overrides stay separate, including for duplicate tracks. The mixer displays estimates only. Score editing and tab export are future work.
+
 ## Models
 
 For Demucs, MDX23C, RoFormer, VR and MDX-Net, see the [optional audio-separator worker](docs/models.md#optional-audio-separator-worker). Open **Models → Browse** to search and install models.

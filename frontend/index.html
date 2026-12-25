@@ -47,6 +47,34 @@
   <p>Only orphaned audio and abandoned imports will be deleted. Removed tracks, Trash and external originals are protected.</p>
   <div class="line"><span class="space"></span><button id="cleanupCancel">Cancel</button><button id="cleanupConfirm">Delete permanently</button></div>
 </dialog>
+<dialog id="analysisPanel" aria-labelledby="analysisTitle">
+  <form id="analysisForm">
+    <div class="line"><strong id="analysisTitle">Analyze audio</strong><span class="space"></span><button type="button" id="analysisClose">Close</button></div>
+    <fieldset id="analysisFields">
+      <label>Source track<select id="analysisTrack"></select></label>
+      <label><input type="checkbox" id="songReference"> Use as the song reference</label>
+      <small>Use the full mix for tempo and harmony. Melody follows one voice or instrument at a time.</small>
+      <div class="line">
+        <label><input type="checkbox" id="taskTempo"> Tempo</label>
+        <label><input type="checkbox" id="taskHarmony"> Key, chords & tuning</label>
+        <label><input type="checkbox" id="taskNotes"> Melody</label>
+      </div>
+      <p id="estimates"></p>
+      <b>Manual settings</b>
+      <small>Leave fields blank to use estimates. Meter defaults to 4/4. BPM counts quarter notes.</small>
+      <div id="musicFields">
+        <label>Tempo (BPM)<input type="number" id="manualBpm" min="20" max="400" step="0.1" placeholder="Auto"></label>
+        <label>Bar 1 start (s)<input type="number" id="manualOffset" min="0" max="3600" step="0.001" placeholder="Auto"></label>
+        <label>A4 (Hz)<input type="number" id="manualTuning" min="400" max="480" step="0.1" placeholder="Auto"></label>
+        <label>Key<select id="manualKey"><option value="">Auto</option></select></label>
+        <label>Meter<select id="manualMeter"><option>4/4</option><option>2/4</option><option>3/4</option><option>5/4</option><option>6/8</option><option>7/8</option><option>12/8</option></select></label>
+      </div>
+    </fieldset>
+    <div class="line"><small role="status" id="analysisStatus"></small><span class="space"></span>
+      <button type="button" id="analysisCancel" hidden>Cancel</button>
+      <button class="on" id="analysisRun">Analyze</button></div>
+  </form>
+</dialog>
 <dialog id="preferences">
   <div class="line"><strong>Settings</strong><span class="space"></span><button id="doneSettings">Done</button></div>
   <div class="preferences">
@@ -208,9 +236,18 @@
   <button id="separate" disabled>Process</button>
   <button id="export" title="Export a mix or selection. Ctrl-click tracks to select more than one.">Export</button>
 </section>
+<div class="line" id="musicBar" hidden>
+  <button id="analyze">Analyze</button>
+  <select id="musicSource" aria-label="Display analysis for"></select>
+  <span id="musicSummary"></span><span id="liveHarmony"></span><span class="space"></span>
+  <button id="beatsToggle" aria-pressed="true">Grid</button>
+  <button id="chordsToggle" aria-pressed="true">Chords</button>
+  <button id="notesToggle" aria-pressed="true">Notes</button>
+</div>
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
 <div id="desk">
   <div class="row ruler"><div class="label" title="Ctrl-click tracks to select several or Shift-click a range">TRACKS <span id="count"></span><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
+  <div id="chordRow" class="row" hidden><div class="label">CHORDS</div><div class="lane" id="chordLane"></div></div>
   <div id="rows"></div>
   <div id="empty">Loading local session…</div>
   <div id="cursor"><div></div></div>

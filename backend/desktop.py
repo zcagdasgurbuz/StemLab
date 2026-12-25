@@ -15,6 +15,7 @@ import webview
 from mixer import Mixer, RATE, Track
 from storage import Library
 import storage_usage
+import analysis
 from history import History
 from track_edits import edit_tracks
 from render import render, export
@@ -27,6 +28,8 @@ IDLE_OPTIONS = (0, 1, 5, 10, 15, 30, 60)
 class Bridge:
     def __init__(self, library):
         self._library = library
+        analysis.init(library.db)
+        self._analysis_worker = None
         self._histories = defaultdict(History)
         self._models = ModelManager(library.root)
         self._key = None
@@ -127,7 +130,7 @@ class Bridge:
             self._mixer = Mixer()
         self._mixer.load(tracks, settings, preserve=editing)
         self._key, self._ids = key, [r["id"] for r in rows]
-        return dict(project=key, **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
+        return dict(project=key, analysis=analysis.view(lib.db, key), **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
                     length=self._mixer.length, rate=RATE, settings=settings,
                     tracks=[dict(id=k, name=t.name, color=r["color"], kind=r["kind"], parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
                             for k,t,r in zip(self._ids, tracks, rows)])
@@ -251,6 +254,14 @@ class Bridge:
     def finish_close(self):
         self._allow_close = True
         self._window.destroy()
+
+    def analyze_track(self, key, track, tasks, overrides, reference):
+        return analysis.run(self, key, track, tasks, overrides, reference)
+
+    def analysis_cancel(self):
+        with self._commands:
+            if self._analysis_worker:
+                self._analysis_worker.kill()
 
     def storage_report(self):
         with self._commands:
@@ -419,6 +430,7 @@ def main():
     finally:
         if api._stream:
             api._stream.close()
+        api.analysis_cancel()
         api._models.stop(closing=True)
         api._cleanup()
         library.close()

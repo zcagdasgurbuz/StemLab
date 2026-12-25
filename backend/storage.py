@@ -128,6 +128,8 @@ class Library:
         rows = self.db.execute(
             """SELECT t.*, c.color, op.kind, parent.name AS parent_name,
                 CASE WHEN g.track_id IS NULL THEN parent.id ELSE g.group_id END AS group_id, EXISTS(SELECT 1 FROM operation_tracks o
+                JOIN operation_tracks output ON output.operation_id=o.operation_id AND output.direction='out'
+                JOIN tracks child ON child.id=output.track_id AND child.removed_at IS NULL
                 WHERE o.track_id=t.id AND o.direction='in' AND o.role='source') AS is_source
                 FROM tracks t
                 LEFT JOIN track_colors c ON c.track_id=t.id

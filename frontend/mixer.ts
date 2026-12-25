@@ -2,7 +2,7 @@ type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,legacy?:boolean}
 type Lists = {projects:Project[],trash:Project[]}
 type Session = Lists & { project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
-type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
+type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
@@ -25,7 +25,8 @@ interface Bridge {
   save(key:string, ids:string[], settings:Setting[]): Promise<void>
   finish_close(): Promise<void>
   choose(): Promise<Session|null>
-  mix(values:Setting[]): Promise<void>
+  mix(values:Setting[],gesture:number): Promise<void>
+  history_step(key:string,direction:string): Promise<{label:string,session:Session}|null>
   transport(play:boolean|null, frame:number|null): Promise<State>
   set_buffer(frames:number): Promise<void>
   status(): Promise<State>
@@ -52,7 +53,41 @@ function clock(s:number, decimal=false){
   const tenths=Math.floor(s*10)
   return Math.floor(tenths/600)+':'+String(Math.floor(tenths/10)%60).padStart(2,'0')+(decimal?'.'+tenths%10:'')
 }
+function historyButtons(s:State){
+  el('history').hidden=!session?.project
+  for(const id of ['undo','redo'] as const){
+    const button=el(id) as HTMLButtonElement
+    const label=s[id]
+    button.disabled=separating||(!label&&!(id==='undo'&&dirty))
+    button.title=(id==='undo'?'Undo ':'Redo ')+(label||'')+(id==='undo'?' (Ctrl+Z)':' (Ctrl+Y)')
+  }
+}
+async function historyStep(direction:string){
+  if(busy||!session?.project||separating||document.querySelector('dialog[open]'))return
+  busy=true
+  el('desk').inert=true
+  el('history').inert=true
+  try{
+    await queue
+    await flush()
+    const result=await api.history_step(session.project,direction)
+    if(result){
+      const main=document.querySelector('main')!,scroll=main.scrollTop
+      load(result.session,structuredClone(result.session.settings))
+      main.scrollTop=scroll
+      text('message',(direction==='undo'?'Undid ':'Redid ')+result.label)
+    }
+    state(await api.status())
+  }catch(e){error(e)}
+  finally{
+    el('desk').inert=false
+    el('history').inert=false
+    busy=false
+    if(closing)requestClose()
+  }
+}
 function state(s:State){
+  historyButtons(s)
   playing=s.playing
   text('play',playing?'Ⅱ':'▶')
   text('now',clock(s.frame/session.rate,true))
@@ -99,7 +134,8 @@ function draw(){
     }
   })
 }
-function refresh(send=true){
+let nextGesture=0
+function refresh(send=true,gesture?:number){
   const solo=mix.some(s=>s.solo)
   document.querySelectorAll('.track').forEach((row,i)=>{
     const s=mix[i]
@@ -119,7 +155,10 @@ function refresh(send=true){
   })
   if(send){
     const snapshot=structuredClone(mix)
-    command(()=>api.mix(snapshot))
+    const token=gesture??++nextGesture
+    command(()=>api.mix(snapshot,token))
+    ;(el('undo') as HTMLButtonElement).disabled=separating
+    ;(el('redo') as HTMLButtonElement).disabled=true
     dirty=true
     text('message','Saving…')
     clearTimeout(timer)
@@ -432,9 +471,21 @@ function load(data:Session, current?:Setting[]){
       }
     }
     const [gain,pan]=row.querySelectorAll('input')
-    gain.oninput=()=>{mix[i].gain=taper(Number(gain.value),position,decibels);refresh()}
-    pan.oninput=()=>{mix[i].pan=Number(pan.value)/100;refresh()}
-    for(const input of [gain,pan])input.ondblclick=()=>{input.value=input===gain?'75':'0';input.dispatchEvent(new Event('input'))}
+    for(const input of [gain,pan]){
+      let gesture:number|undefined
+      input.oninput=()=>{
+        gesture??=++nextGesture
+        if(input===gain)mix[i].gain=taper(Number(gain.value),position,decibels)
+        else mix[i].pan=Number(pan.value)/100
+        refresh(true,gesture)
+      }
+      input.onchange=input.onblur=()=>{gesture=undefined}
+      input.ondblclick=()=>{
+        input.value=input===gain?'75':'0'
+        input.dispatchEvent(new Event('input'))
+        gesture=undefined
+      }
+    }
     el('rows').append(row)
   })
   if(el('trackMenu').matches(':popover-open'))el('trackMenu').hidePopover()
@@ -616,6 +667,8 @@ window.addEventListener('pywebviewready',()=>{
   el('home').onclick=()=>transport(null,0)
   el('play').onclick=()=>transport(!playing)
   el('stop').onclick=()=>transport(false,0)
+  el('undo').onclick=()=>historyStep('undo')
+  el('redo').onclick=()=>historyStep('redo')
   el('reset').onclick=()=>resetLevels()
   el('separate').onclick=()=>selectSource(selectedIndex())
   el('menuSeparate').onclick=()=>el('separate').click()
@@ -630,8 +683,14 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
+    const shortcut=e.key.toLowerCase()
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(shortcut)&&!document.querySelector('dialog[open]')){
+      e.preventDefault()
+      if(!e.repeat)historyStep(shortcut==='y'||e.shiftKey?'redo':'undo')
+      return
+    }
     if(document.querySelector("dialog[open]")||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
-    if((e.target as HTMLElement).closest('#trackMenu,#separate,#merge,#export'))return
+    if((e.target as HTMLElement).closest('#trackMenu,#separate,#merge,#export,#history'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

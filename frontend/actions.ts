@@ -1,7 +1,30 @@
+// Use the full mixer order, including tracks hidden by collapsed groups.
+function exportIndices(scope:string,wholeMix:boolean){
+  const solo=mix.some(s=>s.solo)
+  const included:boolean[]=[]
+  const indices:number[]=[]
+  session.tracks.forEach((track,i)=>{
+    const s=mix[i]
+    const audible=track.frames>0&&!s.mute&&s.gain>-60&&(!solo||s.solo)
+    const chosen=selection.has(track.id)
+    included[i]=chosen||(parents[i]>=0&&included[parents[i]])
+    if(wholeMix){
+      if(audible)indices.push(i)
+      return
+    }
+    if(!included[i])return
+    const leaf=parents[i+1]!==i
+    if(scope==='all'||(scope==='selected'&&chosen)||
+       (scope==='leaves'&&leaf)||(scope==='audible'&&audible))indices.push(i)
+  })
+  return indices
+}
+
 function bindActions(){
   const dialog=el('actions') as HTMLDialogElement
   const field=(id:string)=>el(id) as HTMLInputElement
   const mode=el('mode') as HTMLSelectElement
+  const scope=el('scope') as HTMLSelectElement
   const format=el('format') as HTMLSelectElement
   const quality=el('quality') as HTMLSelectElement
   const name=field('trackName'), color=field('color'), auto=field('autoColor')
@@ -27,19 +50,45 @@ function bindActions(){
     el('modeField').hidden=el('fileFields').hidden=!exporting
     el('colorField').hidden=action!=='edit'
     el('levelField').hidden=action!=='merge'&&(!exporting||mixdown)
-    text('actionList',mixdown?el('title').textContent||'Mix':labels)
+    el('scopeField').hidden=!exporting||mixdown
+    el('actionList').hidden=exporting
+    el('exportPreview').hidden=!exporting
+    text('actionList',labels)
+    apply.disabled=false
+    if(exporting){
+      const indices=exportIndices(scope.value,mixdown)
+      ids=indices.map(i=>session.tracks[i].id)
+      const n=ids.length
+      apply.disabled=!n
+      const files=mode.value==='individual'?n:1
+      text('exportCount',n?n+(n===1?' track':' tracks')+' · '+files+(files===1?' file':' files'):'No matching tracks')
+      const list=el('exportList')
+      list.replaceChildren()
+      for(const i of indices){
+        const row=document.createElement('li')
+        row.textContent=(i+1)+' · '+session.tracks[i].name+(mix[i].mute?' (muted)':'')
+        row.style.paddingLeft=Math.min(5,depths[i])*10+'px'
+        list.append(row)
+      }
+    }
+    const description:Record<string,string>={
+      selected:'Only your selection, including muted tracks.',
+      all:'Includes muted sources and all children. Combining them can double the audio.',
+      leaves:'Only tracks without children in the selected branches, including muted tracks.',
+      audible:'Only tracks in the selected branches that pass mute, solo and gain settings.'
+    }
     const hint:Record<string,string>={
       edit:'This changes the project label and waveform color.',
       duplicate:'The copy starts muted and shares the original audio.',
-      remove:'Only the listed tracks will be removed. Children stay in the project. There is no undo.',
+      remove:'Only the listed tracks will be removed. Children stay in the project. Use Ctrl+Z to undo.',
       merge:'Includes all selected tracks, even muted ones. The merged track starts muted. Originals stay unchanged.',
-      export:(mixdown?'Uses the current gain, pan, mute and solo settings.':'Includes selected tracks regardless of mute or solo.')+
+      export:(mixdown?'Uses the current gain, pan, mute and solo settings.':description[scope.value])+
         ' Stereo, 44.1 kHz. Existing files are kept.'
     }
     text('actionHint',hint[action])
     text('applyAction',exporting?'Choose folder…':action==='edit'?'Save':actions[action].split(' ')[0])
   }
-  mode.onchange=fields
+  mode.onchange=scope.onchange=()=>{text('actionError','');fields()}
   color.oninput=()=>{auto.checked=false}
   function open(actionName:string){
     if(busy||separating||!selection.size)return
@@ -51,6 +100,7 @@ function bindActions(){
     text('actionError','')
     name.value=action==='edit'?tracks[0].name:action==='merge'?'Merged tracks':el('title').textContent||'Mix'
     mode.value='individual'
+    scope.value='selected'
     color.value=trackColor(selectedIndex())
     auto.checked=!tracks[0].color
     fields()

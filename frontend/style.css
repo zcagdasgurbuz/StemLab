@@ -142,7 +142,14 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .source{font:600 11px 'Segoe UI';border:1px solid #526378;border-radius:5px;padding:2px 5px;color:#c1cfdf}
 .track.before{border-top:3px solid var(--mint)}
 .track.after{border-bottom:3px solid var(--mint)}
-#actions{width:440px}
+#history{gap:4px}
+#history button{display:grid;place-items:center;width:34px;padding:0}
+#actions{width:450px;max-height:92vh;overflow:auto}
+#exportPreview{background:#101419;border:1px solid var(--edge);padding:10px 12px;border-radius:8px}
+#exportCount{color:var(--mint)}
+#exportList{list-style:none;max-height:104px;overflow:auto;padding:0;margin:4px 0 0}
+#exportList li{padding:3px 0;font-size:13px;overflow-wrap:anywhere}
+#actions #modeField,#actions #scopeField{margin:9px 0}
 #actions p{line-height:1.5;color:#acbacb;font-size:13px;overflow-wrap:anywhere}
 #actionList{max-height:74px;overflow:auto}
 #actions label{display:block;margin:13px 0;color:#c6d3df;font-size:13px;flex:1}

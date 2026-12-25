@@ -26,6 +26,8 @@ def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, 
         settings = [dict(mute=False, solo=False, gain=s["gain"] if levels else 0,
                          pan=s["pan"] if levels else 0) for s in settings]
     routes = routing(tracks, settings)
+    if audible:
+        routes = [(data, gains) for data, gains in routes if len(data) and gains.any()]
     if not routes or any(not len(data) for data, _ in routes):
         raise ValueError("Check for offline tracks or an empty mix.")
     frames = max(len(t.samples) for t in tracks)

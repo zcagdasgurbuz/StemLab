@@ -1,5 +1,6 @@
 """StemLab desktop entry point. Only expose mixer commands to the local page."""
 import json
+from collections import defaultdict
 import os
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from output import BUFFER_SIZES, DEFAULT_BUFFER, start_output
 import webview
 from mixer import Mixer, RATE, Track
 from storage import Library
+from history import History
 from track_edits import edit_tracks
 from render import render, export
 from model_manager import ModelManager, gpu_memory
@@ -24,6 +26,7 @@ IDLE_OPTIONS = (0, 1, 5, 10, 15, 30, 60)
 class Bridge:
     def __init__(self, library):
         self._library = library
+        self._histories = defaultdict(History)
         self._models = ModelManager(library.root)
         self._key = None
         self._job = None
@@ -158,7 +161,8 @@ class Bridge:
                 self._idle()
                 if not self._key:
                     raise ValueError("Create a project first.")
-                self._library.add(self._key, files)
+                with self._histories[self._key].record(self._library, self._key, "add tracks"):
+                    self._library.add(self._key, files)
                 return self._load(self._key)
 
     def _selection(self, key, ids):
@@ -176,7 +180,10 @@ class Bridge:
                 path = Path(folder) / "merge.wav"
                 if action == "merge":
                     render(path, tracks, controls, levels=levels)
-                selected = edit_tracks(self._library, key, ids, action, name, color, path, levels)
+                label = {"edit": "rename or color", "merge": "merge", "remove": "removal",
+                         "duplicate": "duplicate"}[action]
+                with self._histories[key].record(self._library, key, label):
+                    selected = edit_tracks(self._library, key, ids, action, name, color, path, levels)
             return dict(session=self._load(key, editing=True), selected=selected)
 
     def export_audio(self, key, ids, mode, fmt, subtype, levels, name):
@@ -204,12 +211,27 @@ class Bridge:
             if key != self._key or not key:
                 raise ValueError("Project changed.")
             indices = [self._ids.index(tid) for tid in ids]
-            self._library.reorder(key, ids, moved, group)
+            with self._histories[key].record(self._library, key, "move tracks"):
+                self._library.reorder(key, ids, moved, group)
             self._mixer.reorder(indices)
             self._ids = ids
 
-    def mix(self, settings):
-        self._mixer.mix(settings)
+    def mix(self, settings, gesture):
+        with self._commands:
+            key = self._key
+            if key and self._mixer.settings != settings:
+                with self._histories[key].record(self._library, key, "mixer change",
+                                                 self._mixer.settings, gesture):
+                    self._mixer.mix(settings)
+
+    def history_step(self, key, direction):
+        with self._commands:
+            self._idle()
+            if not key or key != self._key:
+                raise ValueError("Project changed.")
+            label = self._histories[key].step(self._library, key, direction)
+            if label:
+                return dict(label=label, session=self._load(key, editing=True))
 
     def save(self, key, ids, settings):
         with self._commands:
@@ -305,7 +327,8 @@ class Bridge:
                 length = len(self._mixer.tracks[self._ids.index(parent)].samples)
                 if any(len(t.samples) != length for t in tracks):
                     raise ValueError("Separated audio is out of sync.")
-                ids = self._library.save_split(self._key, parent, folder, metadata)
+                with self._histories[self._key].record(self._library, self._key, "separation"):
+                    ids = self._library.save_split(self._key, parent, folder, metadata)
                 index = self._ids.index(parent)
                 name = self._mixer.tracks[index].name
                 self._ids[index+1:index+1] = ids
@@ -344,6 +367,7 @@ class Bridge:
 
     def status(self):
         state = self._mixer.status()
+        state.update(self._histories[self._key].labels())
         stream = self._stream
         state["latency"] = round(1000*stream.latency) if stream else None
         return state

@@ -26,15 +26,26 @@ Close project saves edits, releases playback and returns to the project screen. 
 
 ### Edit, merge and export
 
-Ctrl-click to select individual tracks or Shift-click for a range of visible tracks. Right-click to rename a track, choose its color, duplicate it, or remove the selection. Duplicates share the original audio. Removal keeps unselected children and stored files, but has no undo.
+Ctrl-click to select individual tracks or Shift-click for a range of visible tracks. Right-click to rename a track, choose its color, duplicate it, or remove the selection. Duplicates share the original audio. Removal keeps unselected children and stored files.
+
+Use **Ctrl+Z** to undo, **Ctrl+Y** or **Ctrl+Shift+Z** to redo, or use the header arrows. Each project keeps its last 100 edits until StemLab exits. This covers adding and removing tracks, duplication, naming, colors, grouping, ordering, mixer changes, merging and separation. One slider drag is one edit. Redo reuses the stored audio. A new edit clears redo. Exported files and project trash are independent of track history.
 
 Choose **Merge** with two or more tracks selected. StemLab renders a muted 32-bit float WAV track, leaving the original tracks unchanged. Select **Apply track gain and pan** to bake in those controls. A merged track can be separated again.
 
 **Export** opens the Windows folder picker after choosing one of three modes.
 
 - One file per selected track uses the track names.
-- Selected tracks together writes a single sum. Both selection modes ignore mute and solo, and optionally apply gain and pan.
+- Selected tracks together writes a single sum. Both selection modes can apply gain and pan.
 - Current audible mix follows gain, pan, mute and solo and clips at full scale like playback.
+
+The **Include** menu filters both selection modes. The preview shows each track once in mixer order, even when groups overlap or are collapsed.
+
+- **Selected tracks only** is the default.
+- **Include descendants** includes the selected tracks and everything beneath them.
+- **Leaf tracks only** keeps tracks without children in those branches.
+- **Audible tracks only** filters those branches by mute, solo and the gain floor across the project.
+
+The first three options include muted tracks. Combining sources with their stems may double the signal. Current audible mix always uses the whole project.
 
 All exports are stereo at 44.1 kHz. Choose WAV (16-bit or 24-bit PCM, 32-bit float), FLAC (16-bit or 24-bit), or MP3 (128, 192, 256 or 320 kbps CBR). Selected audio above full scale needs lower levels or float WAV. The last folder is remembered and filename collisions get numbered suffixes.
 

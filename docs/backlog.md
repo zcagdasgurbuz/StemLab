@@ -15,4 +15,3 @@
 ## Later workflows
 
 - Inspect merge and separation history from the track menu.
-- Add undo for track removal.

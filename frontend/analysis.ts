@@ -89,6 +89,9 @@ function sheetTarget(map:AnalysisMap,selected:string,current:string){
 function bindAnalysis(){
   const dialog=el('analysisPanel') as HTMLDialogElement
   const source=el('musicSource') as HTMLSelectElement
+  const chordMode=el('chordMode') as HTMLSelectElement
+  let activeChords:TimedLabel[]=[]
+  chordMode.onchange=draw
   const track=el('analysisTrack') as HTMLSelectElement
   const engine=el('engineChoice') as HTMLSelectElement
   let available=false
@@ -139,8 +142,7 @@ function bindAnalysis(){
   musicPosition=t=>{
     time=t
     if(!el("sheetPanel").hidden)highlightMeasure(t)
-    const current=session.analysis?.[source.value]?.result
-    const chord=enabled('chords')?at(current?.chords,t):''
+    const chord=enabled('chords')?at(activeChords,t):''
     const label=chord?'Chord '+chord:''
     if(el('liveHarmony').textContent!==label)text('liveHarmony',label)
   }
@@ -148,7 +150,7 @@ function bindAnalysis(){
     const id=el('sheetPanel').hidden?sheetTarget(session.analysis,selectedId,source.value):source.value
     const result=session.analysis[id]?.result
     el('sheetToggle').hidden=!(result?.chords?.length||result?.notes?.length)
-    text('sheetToggle',result?.chords?.length?'Chord sheet':'Note sheet')
+    text('sheetToggle',(id===source.value?activeChords.length:result?.chords?.length)?'Chord sheet':'Note sheet')
     return id
   }
   updateMusicSelection=()=>{
@@ -172,7 +174,19 @@ function bindAnalysis(){
     const {music,overrides,timingId,useSong}=trackMusic(map,source.value)
     const duration=session.length/session.rate
     const width=el('ticks').clientWidth
-    const chords=music.chords||[]
+    const [num,den]=music.meter.split('/').map(Number)
+    const beat=60/(music.bpm||120)*4/den, bar=num*beat
+    const offset=music.offset||0
+    const detected=!!music.downbeats?.length && !overrides.bpm && overrides.offset===undefined && !overrides.meter
+    const length=(session.tracks.find(t=>t.id===timingId)?.frames||session.length)/session.rate
+    const bars=detected?music.downbeats!.filter(t=>t<length):Array.from({length:Math.max(0,Math.ceil((length-offset)/bar))},(_,i)=>offset+i*bar)
+    const ending=detected?Math.min(length,(music.beats?.at(-1)??bars.at(-1)!)+beat):length
+    const raw=music.chords||[]
+    const evidence=music.bpm&&entry?harmonicNotes(map,session.tracks,source.value):[]
+    chordMode.hidden=!evidence.length||!bars.length
+    chordMode.title='Use saved instrument notes and the beat grid, or show original predictions.'
+    const chords=hybridChords(raw,evidence,bars,ending,beat,chordMode.value)
+    activeChords=chords
     const hasNotes=session.tracks.some(t=>map[t.id]?.result.notes?.length)
     source.hidden=!entry
     source.title=source.selectedOptions[0]?.text||''
@@ -198,14 +212,8 @@ function bindAnalysis(){
     text('musicSummary',entry?(summary==='4/4'&&!music.bpm?(music.notes?.length?music.notes.length+' notes':'No clear estimate'):summary):'Find tempo, key, chords or notes')
     el('musicSummary').title=entry?'Estimates with manual settings applied. Meter is set manually.':''
     const grid=music.bpm&&enabled('beats')
-    const [num,den]=music.meter.split('/').map(Number)
-    const beat=60/(music.bpm||120)*4/den, bar=num*beat
-    const offset=music.offset||0
-    const detected=!!music.downbeats?.length && !overrides.bpm && overrides.offset===undefined && !overrides.meter
-    const length=(session.tracks.find(t=>t.id===timingId)?.frames||session.length)/session.rate
-    const bars=detected?music.downbeats!.filter(t=>t<length):Array.from({length:Math.max(0,Math.ceil((length-offset)/bar))},(_,i)=>offset+i*bar)
     if(sheet){
-      renderSheet(chords,enabled('notes')||!chords.length?notes:[],bars,length,detected?Math.min(length,(music.beats?.at(-1)??bars.at(-1)!)+beat):length,
+      renderSheet(chords,enabled('notes')||!chords.length?notes:[],bars,length,ending,
         (useSong?'Song · ':'')+(detected?'Detected downbeats':music.bpm?'Fixed grid':'Time ranges'),
         !!music.bpm,detected?music.beats:undefined,beat,num)
       musicPosition(time)
@@ -303,7 +311,7 @@ function bindAnalysis(){
   }
   function seek(t:number){transport(null,Math.ceil(t*session.rate))}
   function jump(direction:number){
-    const events=session.analysis[source.value]?.result.chords||[]
+    const events=activeChords
     const target=direction>0?events.find(e=>e[0]>time+.04):events.findLast(e=>e[0]<time-.04)
     if(target)seek(target[0])
   }
@@ -336,7 +344,7 @@ function bindAnalysis(){
       active?.classList.add('playingBar')
       if(active&&input('followChord').checked)active.scrollIntoView({block:'nearest'})
     }
-    const chords=session.analysis[source.value]?.result.chords||[]
+    const chords=activeChords
     const index=chords.findIndex(([start,end])=>start<=t&&t<end)
     if(currentEvent!==index){
       currentEvent=index

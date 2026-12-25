@@ -237,8 +237,8 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #musicBar{position:sticky;top:78px;background:#0e1014;z-index:3;flex-wrap:wrap;gap:7px;padding:4px 0 12px;color:#a9b6c7;font-size:13px}
 #musicBar button{height:29px;padding:0 10px;font-size:12px}
 #analyze,#musicBar button[aria-pressed=true]{color:var(--mint);background:#192e2b;border-color:#2f5449}
-#sheetInstrument,#musicSource,#analysisFields select,#musicFields input{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
-#musicSource{max-width:160px;font:13px 'Segoe UI';padding:4px}
+#chordMode,#sheetInstrument,#musicSource,#analysisFields select,#musicFields input{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
+#musicSource,#chordMode{max-width:160px;font:13px 'Segoe UI';padding:4px}
 #liveHarmony{font-weight:600;color:var(--mint);min-width:146px}
 #liveHarmony:empty{display:none}
 #musicBar:has(#musicSource:not([hidden])) #liveHarmony:not([hidden]){display:block}

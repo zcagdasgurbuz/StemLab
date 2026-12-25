@@ -97,6 +97,19 @@ The installer verifies pinned downloads of [Beat This!](https://github.com/CPJKU
 
 Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and choose **Use this track as project timing** with **Key, chords & tuning**. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. The note engine is selected separately. Manual tuning affects the built-in pitch detector only for note transcription. ChordNet and MuScriptor use their trained pitch representations.
 
+### Hybrid chords
+
+When the analysis source has a beat grid and saved MuScriptor instrument notes, a chord selector appears beside the analysis dropdown. The mixer label, chord lane, sheet and chord navigation share this choice. Switching modes is local and immediate. It does not rerun models or replace any cached analysis.
+
+- **Hybrid / Detailed** is the initial view. It considers extended chords, added ninths, inversions and slash bass notes.
+- **Hybrid / Standard** simplifies ninths and keeps sevenths and slash bass notes.
+- **Hybrid / Basic** hides bass inversions and most extensions, keeping suspended, augmented and diminished qualities.
+- **Original chords** restores the unmodified predictions, including their original event times.
+
+For a group, StemLab uses available harmonic notes in the child branches, falling back to the parent's own notes when none are available. A single stem uses only its own notes. Voice, drums, timpani and chromatic percussion are excluded. The instrument filter on the sheet changes the visible notes independently of chord calculation.
+
+The estimator scores pitch combinations within bars, weighting overlap, beat position, bass and the original chord prediction. It can keep multiple changes within a bar when the original labels and note evidence support them. If the notes are sparse, the original estimate is retained. Without original predictions the estimator can suggest at most one chord per bar. Fast changes, passing tones and missing notes can still produce ambiguous labels.
+
 ### Optional vocal and drum transcription
 
 After setting up the separator environment, run `.\Setup-Specialists.ps1` from the project folder. Setup downloads checksum-pinned code and weights under `Cache\specialists`. It shares the separator's PyTorch installation and installs inference dependencies into a separate directory. Once installed, transcription runs offline on CUDA when available, otherwise CPU.

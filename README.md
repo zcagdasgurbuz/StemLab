@@ -2,6 +2,12 @@
 
 A personal Windows workstation for AI stem separation and multitrack listening. Separate tracks locally, audition stems and save mixes. See the [architecture decision](docs/decisions/001-architecture.md).
 
+## Count-in
+
+Choose **Count-in** next to the transport, then **1 bar** or **2 bars**. Press Play or Space to hear the clicks and see the remaining beats before playback at the cursor. Pause cancels and holds position. Stop cancels and rewinds. Choose **Off** to resume immediately.
+
+The count follows the selected track's analysis timing, including project timing and manual analysis overrides. Without a tempo it starts at 120 BPM in 4/4. Adjust BPM and meter in the menu, or turn off **Follow analyzed tempo** to override a detected tempo. BPM counts quarter notes. Each numbered beat clicks, including six eighth notes in 6/8. Count-in settings last for this session and never affect exports.
+
 ## Guitar tablature and Guitar Pro
 
 For a combined score, run **Notes** analysis on each stem and click **Multitrack GP5** in the mixer or sheet. Choose parts, check instrument assignments, and adjust tuning and capo per guitar or bass. Each mixer track has one row. Expand the instrument count to select individual parts from a mixed track. Each checked instrument becomes a separate GP5 part. Tracks without notes are disabled. Selecting several tracks in the mixer limits the initial selection to those tracks. When both a parent and its analyzed descendants are candidates, only the descendants start checked to avoid doubling.

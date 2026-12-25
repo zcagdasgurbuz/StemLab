@@ -2,7 +2,8 @@ type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,legacy?:boolean}
 type Lists = {projects:Project[],trash:Project[]}
 type Session = Lists & { analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
-type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
+type CountIn = {bpm:number,meter:string,bars:number}
+type State = { countIn?:number, undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false,analyzing=false
 let selectSource:(i:number)=>void
 interface Bridge {
@@ -38,7 +39,7 @@ interface Bridge {
   choose(): Promise<Session|null>
   mix(values:Setting[],gesture:number): Promise<void>
   history_step(key:string,direction:string): Promise<{label:string,session:Session}|null>
-  transport(play:boolean|null, frame:number|null): Promise<State>
+  transport(play:boolean|null, frame:number|null, countIn:CountIn|null): Promise<State>
   set_buffer(frames:number): Promise<void>
   status(): Promise<State>
 }
@@ -97,9 +98,71 @@ async function historyStep(direction:string){
     if(closing)requestClose()
   }
 }
+let countBars=0, remainingBeats=0
+const manualCount={bpm:120,meter:'4/4'}
+function countTiming(map:AnalysisMap,id:string){
+  const source=map[id]?id:Object.keys(map).find(key=>map[key].reference)||''
+  const {music}=trackMusic(map,source)
+  if(!music.bpm||music.bpm<20||music.bpm>400)return null
+  return {bpm:music.bpm,meter:music.meter}
+}
+function showCount(){
+  const button=el('countButton')
+  button.classList.toggle('on',!!countBars||!!remainingBeats)
+  button.classList.toggle('counting',!!remainingBeats)
+  button.textContent=remainingBeats?String(remainingBeats):countBars?countBars===1?'1 bar':'2 bars':'Count-in'
+  button.setAttribute('aria-label','Count-in settings, '+(remainingBeats?remainingBeats+' beats left':countBars?button.textContent:'off'))
+}
+function countSettings():CountIn|null{
+  const timing=countTiming(session.analysis||{},selectedId)
+  const auto=el('countAuto') as HTMLInputElement
+  return countBars?{bars:countBars,...(auto.checked&&timing?timing:manualCount)}:null
+}
+function bindCountIn(){
+  const auto=el('countAuto') as HTMLInputElement
+  const bpm=el('countBpm') as HTMLInputElement
+  const meter=el('countMeter') as HTMLSelectElement
+  const panel=el('countOptions')
+  for(const option of (el('manualMeter') as HTMLSelectElement).options){
+    if(option.value)meter.add(new Option(option.value,option.value))
+  }
+  function update(){
+    const timing=countTiming(session.analysis||{},selectedId)
+    el('countAutoLabel').hidden=!timing
+    const follow=!!timing&&auto.checked
+    bpm.disabled=meter.disabled=follow
+    const value=follow?timing:manualCount
+    bpm.value=String(value.bpm)
+    meter.value=value.meter
+    text('countHint',follow?'Using the analysis grid. Uncheck to set your own tempo.':
+      timing?'Manual timing for the count-in only.':'No analyzed tempo. Set BPM and meter here or run Analyze.')
+    for(const button of panel.querySelectorAll<HTMLButtonElement>('button[data-bars]'))
+      button.setAttribute('aria-pressed',String(Number(button.dataset.bars)===countBars))
+    showCount()
+  }
+  auto.onchange=update
+  bpm.onchange=()=>{
+    if(bpm.checkValidity()&&bpm.value)manualCount.bpm=bpm.valueAsNumber
+    bpm.value=String(manualCount.bpm)
+  }
+  meter.onchange=()=>{manualCount.meter=meter.value}
+  panel.addEventListener('beforetoggle',e=>{if((e as ToggleEvent).newState==='open')update()})
+  for(const button of panel.querySelectorAll<HTMLButtonElement>('button[data-bars]')){
+    button.onclick=()=>{
+      countBars=Number(button.dataset.bars)
+      update()
+      panel.hidePopover()
+      el('play').focus()
+    }
+  }
+}
 function state(s:State){
   historyButtons(s)
   playing=s.playing
+  if(remainingBeats!==(s.countIn||0)){
+    remainingBeats=s.countIn||0
+    showCount()
+  }
   musicPosition(s.frame/session.rate)
   text('play',playing?'Ⅱ':'▶')
   text('now',clock(s.frame/session.rate,true))
@@ -116,7 +179,8 @@ function state(s:State){
 function transport(play:boolean|null, frame:number|null=null){
   if(!session?.length||busy)return
   revision++
-  command(async()=>{state(await api.transport(play,frame)); revision++})
+  const lead=play?countSettings():null
+  command(async()=>{state(await api.transport(play,frame,lead)); revision++})
 }
 function draw(){
   if(!session?.length)return
@@ -595,6 +659,7 @@ async function poll(){
 }
 window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
+  bindCountIn()
   bindModels()
   bindAnalysis()
   bindScoreExport()
@@ -694,6 +759,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
+    if((e.target as HTMLElement).closest('#countOptions'))return
     const shortcut=e.key.toLowerCase()
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(shortcut)&&!document.querySelector('dialog[open]')){
       e.preventDefault()

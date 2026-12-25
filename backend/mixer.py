@@ -51,10 +51,41 @@ def routing(tracks, settings):
     return result
 
 
+@dataclass
+class CountIn:
+    samples: np.ndarray
+    beat_frames: float
+    beats: int
+    cursor: int = 0
+
+    @classmethod
+    def prepare(cls, bpm, meter, bars):
+        if (type(bpm) not in (int, float) or not 20 <= bpm <= 400
+                or type(bars) is not int or bars not in (1, 2)
+                or meter not in ("2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8")):
+            raise ValueError("Invalid count-in tempo, meter or length.")
+        num, den = map(int, meter.split("/"))
+        step = RATE * 60 / bpm * 4 / den
+        beats = bars * num
+        # Render off the audio thread. Round absolute positions to avoid drift.
+        samples = np.zeros(round(step * beats), dtype="float32")
+        t = np.arange(round(RATE * .04)) / RATE
+        envelope = np.sin(np.pi * np.minimum(t / .002, .5)) * np.exp(-145 * t)
+        for i in range(beats):
+            start = round(step * i)
+            freq, level = (1400, .23) if i % num == 0 else (920, .16)
+            samples[start:start+len(t)] = level * envelope * np.sin(2*np.pi*freq*t)
+        return cls(samples, step, beats)
+
+    def remaining(self):
+        return self.beats - int(self.cursor / self.beat_frames)
+
+
 class Mixer:
     def __init__(self, fade_frames=round(RATE * 0.005)):
         self.lock = Lock()
         # Only the output thread updates the previous block's routing and cursor.
+        self.count_in = None
         self.previous = None
         self.expected = 0
         self.fade = np.linspace(0, 1, fade_frames, dtype="float32")[:, None]
@@ -80,6 +111,8 @@ class Mixer:
             else:
                 self.frame = self.underruns = 0
                 self.playing = False
+            if not self.playing:
+                self.count_in = None
             self.peak = 0.
 
     def replace_source(self, index, children):
@@ -110,8 +143,11 @@ class Mixer:
                 self.routes = routes
                 self.settings = [dict(s) for s in settings]
 
-    def transport(self, playing=None, frame=None):
+    def transport(self, playing=None, frame=None, count_in=None):
+        lead = CountIn.prepare(**count_in) if playing and count_in else None
         with self.lock:
+            if playing is not None:
+                self.count_in = lead if self.length else None
             if frame is not None:
                 self.frame = min(self.length, max(0, int(frame)))
             if playing is not None:
@@ -123,6 +159,7 @@ class Mixer:
         with self.lock:
             peak, self.peak = self.peak, 0.
             return dict(frame=self.frame, playing=self.playing, peak=peak,
+                        countIn=self.count_in.remaining() if self.count_in else 0,
                         underruns=self.underruns)
 
     def _sum(self, out, start, routes):
@@ -140,6 +177,19 @@ class Mixer:
         if status and status.output_underflow:
             self.underruns += 1
         with self.lock:
+            lead = self.count_in
+            if lead is not None:
+                n = min(frames, len(lead.samples) - lead.cursor)
+                out[:n] = lead.samples[lead.cursor:lead.cursor+n, None]
+                lead.cursor += n
+                if lead.cursor == len(lead.samples):
+                    self.count_in = None
+                self.previous = None
+                if n == frames:
+                    return
+                # The first music sample can fall in the middle of a device block.
+                out = out[n:]
+                frames -= n
             start = self.frame
             routes = self.routes if self.playing else None
             if self.playing:

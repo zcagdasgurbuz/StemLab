@@ -419,11 +419,11 @@ class Bridge:
             self._preferences(self._closed, frames)
             self._mixer.underruns = 0
 
-    def transport(self, playing, frame):
+    def transport(self, playing, frame, count_in=None):
         with self._commands:
             if playing and self._stream is None:
                 self._stream = start_output(self._mixer.render, self._frames)
-            self._mixer.transport(playing, frame)
+            self._mixer.transport(playing, frame, count_in)
             return self.status()
 
     def status(self):

@@ -374,3 +374,19 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #resultHint{flex:1 1 180px}
 #processFooter .space{display:none}
 #modelPanel #sourceCard{position:static}
+
+#countButton{anchor-name:--count-button;min-width:76px;padding:0 8px;font-size:12px}
+#countButton.counting{font:700 22px Consolas,monospace}
+#countOptions{position:fixed;position-anchor:--count-button;inset:auto;left:anchor(left);top:calc(anchor(bottom) + 6px);margin:0;
+ width:265px;padding:16px;border-radius:12px;background:#191f26;border:1px solid #38434d;color:#dae1e9;box-shadow:0 12px 28px #0008}
+#countOptions strong{font-size:17px;letter-spacing:0}
+#countOptions .line{gap:6px;margin-block:12px}
+#countOptions .line>*{flex:1;min-width:0}
+#countOptions button[aria-pressed=true]{background:#203932;color:var(--mint);border-color:#386557}
+#countOptions label{font-size:13px}
+#countAutoLabel{display:flex;gap:7px;align-items:center}
+#countAuto{width:15px;height:15px;margin:0;accent-color:var(--mint)}
+#countOptions input[type=number],#countOptions select{display:block;width:100%;margin:5px 0 0;height:32px;padding:4px 8px;
+ color:#eef3f6;background:#222934;border:1px solid #39404a;border-radius:6px;cursor:auto}
+#countOptions :disabled{opacity:.65}
+@media(max-width:1080px){#meter{display:none}#now{margin-left:2px;font-size:20px}}

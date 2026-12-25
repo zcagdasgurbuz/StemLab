@@ -249,6 +249,21 @@
   <button id="play" aria-label="Play or pause" title="Play or pause (Space)">▶</button>
   <button id="stop" aria-label="Stop" title="Stop and rewind">■</button>
   <time id="now">0:00.0</time><small id="end">/ 0:00</small>
+  <button id="countButton" popovertarget="countOptions" aria-label="Count-in settings">Count-in</button>
+  <div id="countOptions" popover>
+    <strong>Count-in</strong>
+    <div role="group" aria-label="Count-in length" class="line">
+      <button data-bars="0" aria-pressed="true">Off</button>
+      <button data-bars="1" aria-pressed="false">1 bar</button>
+      <button data-bars="2" aria-pressed="false">2 bars</button>
+    </div>
+    <label id="countAutoLabel"><input type="checkbox" id="countAuto" checked> Follow analyzed tempo</label>
+    <div class="line">
+      <label>BPM<input type="number" id="countBpm" min="20" max="400" step="0.1" value="120"></label>
+      <label>Meter<select id="countMeter"></select></label>
+    </div>
+    <small id="countHint"></small>
+  </div>
   <div id="meter"><div></div></div>
   <span class="space"></span>
   <small id="selection"></small>

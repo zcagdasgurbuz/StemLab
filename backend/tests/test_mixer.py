@@ -57,6 +57,54 @@ class MixerTest(unittest.TestCase):
         self.m.transport(True)
         self.assertEqual(self.m.frame, 0)
 
+    def test_count_in_holds_position_and_starts_mid_buffer(self):
+        self.m.transport(True, 3, dict(bpm=120, meter="4/4", bars=1))
+        self.assertEqual(self.m.status()["countIn"], 4)
+        first = self.block(22050)
+        self.assertEqual(self.m.frame, 3)
+        self.assertEqual(self.m.status()["countIn"], 3)
+        self.assertGreater(first.max(), .1)
+        np.testing.assert_equal(first[:, 0], first[:, 1])
+        rest = self.block(3 * 22050 - 4)
+        self.assertGreater(first.max(), rest.max())
+        self.assertEqual(self.m.frame, 3)
+        block = self.block(8)
+        np.testing.assert_equal(block[:4], 0)
+        np.testing.assert_allclose(block[4:6], self.x[3:5] + self.y[3:5])
+        np.testing.assert_allclose(block[6:], self.x[5:7])
+        self.assertEqual(self.m.frame, 7)
+        self.assertEqual(self.m.status()["countIn"], 0)
+
+    def test_two_bar_fractional_tempo_and_seek(self):
+        self.m.transport(True, 0, dict(bpm=127.7, meter="6/8", bars=2))
+        self.assertEqual(self.m.status()["countIn"], 12)
+        self.block(1024)
+        self.m.transport(None, 6)
+        self.block(round(44100 * 60 * 6 / 127.7) - 1024)
+        self.assertEqual(self.m.frame, 6)
+        np.testing.assert_equal(self.block(1)[0], self.x[6])
+
+    def test_pause_stop_and_project_load_cancel_count_in(self):
+        lead = dict(bpm=90, meter="3/4", bars=1)
+        self.m.transport(True, 4, lead)
+        self.block(512)
+        self.m.transport(False)
+        self.assertEqual(self.m.frame, 4)
+        np.testing.assert_equal(self.block(512), 0)
+        self.m.transport(True, 4, lead)
+        self.m.transport(False, 0)
+        self.assertEqual(self.m.status()["countIn"], 0)
+        self.assertEqual(self.m.frame, 0)
+        self.m.transport(True, 4, lead)
+        self.m.load([], [])
+        self.assertEqual(self.m.status()["countIn"], 0)
+        np.testing.assert_equal(self.block(64), 0)
+
+    def test_reject_invalid_count_in(self):
+        for bad in [dict(bpm=0), dict(bars=50), dict(meter="4/0"), dict(bpm=float("nan"))]:
+            lead = dict(bpm=120, meter="4/4", bars=1)
+            self.assertRaises(ValueError, self.m.transport, True, 0, lead | bad)
+
     def test_invalid_controls(self):
         with self.assertRaises(ValueError):
             self.m.mix([level(pan=float("nan")), level()])

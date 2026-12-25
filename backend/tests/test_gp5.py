@@ -1,0 +1,46 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gp5
+
+
+def fixture():
+    return dict(tempo=120, num=6, den=8, capo=2, tuning=[64, 59, 55, 50, 45, 38],
+                notes=[dict(string=6, fret=0, midi=40, tick=2, end=17),
+                       dict(string=2, fret=3, midi=64, tick=2, end=6),
+                       dict(string=2, fret=5, midi=66, tick=6, end=10),
+                       dict(string=1, fret=10, midi=76, tick=40, end=42)])
+
+
+class ExportTests(unittest.TestCase):
+    def test_ties_chords_and_silent_measure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "part.gp5"
+            gp5.save(path, fixture())
+            import guitarpro as gp
+            song = gp.parse(str(path))
+        part = song.tracks[0]
+        self.assertEqual(song.tempo, 120)
+        self.assertEqual(part.offset, 2)
+        self.assertEqual(part.strings[-1].value, 38)
+        self.assertEqual(len(part.measures), 4)
+        for bar in part.measures:
+            self.assertEqual(sum(b.duration.time for b in bar.voices[0].beats), 2880)
+        self.assertEqual(part.measures[1].voices[0].beats[0].notes[0].type, gp.models.NoteType.tie)
+        self.assertFalse(any(b.notes for b in part.measures[2].voices[0].beats))
+        attacks = [(b.start, n.string, n.value) for bar in part.measures for b in bar.voices[0].beats
+                   for n in b.notes if n.type == gp.models.NoteType.normal]
+        self.assertEqual(attacks, [(1440, 2, 3), (1440, 6, 0), (2400, 2, 5), (10560, 1, 10)])
+
+    def test_invalid_overlap_preserves_destination(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "part.gp5"
+            path.write_bytes(b"previous")
+            score = fixture()
+            score["notes"][2]["tick"] = 5
+            with self.assertRaises(ValueError):
+                gp5.save(path, score)
+            self.assertEqual(path.read_bytes(), b"previous")

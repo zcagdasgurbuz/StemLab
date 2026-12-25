@@ -103,6 +103,26 @@ function bindAnalysis(){
   const instrument=el('noteInstrument') as HTMLSelectElement
   const filter=el('sheetInstrument') as HTMLSelectElement
   filter.onchange=draw
+  const tuning=el('tabTuning') as HTMLSelectElement,capo=el('tabCapo') as HTMLSelectElement
+  for(const name of Object.keys(tunings))tuning.add(new Option(name,name))
+  for(let i=0;i<=12;i++)capo.add(new Option(i?String(i):'None',String(i)))
+  tuning.onchange=capo.onchange=draw
+  const tabToggle=el('tabToggle'),saveTab=el('saveTab') as HTMLButtonElement
+  let tabScore:TabScore|null=null,saving=false
+  tabToggle.onclick=()=>{
+    tabToggle.setAttribute('aria-pressed',String(!enabled('tab')))
+    draw()
+  }
+  saveTab.onclick=async()=>{
+    if(!tabScore||saving)return
+    const score=tabScore
+    saving=saveTab.disabled=true
+    try{
+      const path=await api.export_tab(score)
+      if(path&&tabScore===score)text('tabInfo','Saved '+path)
+    }catch(e){error(e)}
+    finally{saving=false;saveTab.disabled=!tabScore?.notes.length}
+  }
   let problems:Record<string,string>={}
   let specialists:SpecialistMap={}
   function noteControls(){
@@ -213,6 +233,28 @@ function bindAnalysis(){
     el('musicSummary').title=entry?'Estimates with manual settings applied. Meter is set manually.':''
     const grid=music.bpm&&enabled('beats')
     if(sheet){
+      tabToggle.hidden=!notes.some(n=>n[3]!=='drums')
+      const tab=!tabToggle.hidden&&enabled('tab')
+      el('tabTools').hidden=!tab
+      el('sheetBars').classList.toggle('guitarTab',tab)
+      tabScore=null
+      if(tab){
+        text('sheetTitle','Guitar tab')
+        el('beatsToggle').hidden=el('notesToggle').hidden=el('nextChord').hidden=el('prevChord').hidden=chordMode.hidden=true
+        const plan=arrangeTab(notes,bars,music.bpm||120,num,den,tunings[tuning.value],Number(capo.value),detected?music.beats:undefined)
+        tabScore=plan.score
+        saveTab.disabled=saving||!tabScore.notes.length
+        text('sheetTiming','1/16 grid | '+tabScore.tempo+' BPM'+(!music.bpm?' (default)':'')+' | '+music.meter)
+        text('tabInfo',tabScore.notes.length+' notes'+(plan.omitted?' | '+plan.omitted+' merged or unplayable':'')+
+          (detected?' | Fixed tempo export':''))
+        const view=renderTab(plan,seek)
+        cells=view.cells
+        noteAttacks=view.attacks
+        currentCell=activeBeat=null
+        activeNotes=[]
+        musicPosition(time)
+        return
+      }
       renderSheet(chords,enabled('notes')||!chords.length?notes:[],bars,length,ending,
         (useSong?'Song · ':'')+(detected?'Detected downbeats':music.bpm?'Fixed grid':'Time ranges'),
         !!music.bpm,detected?music.beats:undefined,beat,num)

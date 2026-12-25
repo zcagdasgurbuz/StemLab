@@ -2,6 +2,12 @@
 
 A personal Windows workstation for AI stem separation and multitrack listening. Separate tracks locally, audition stems and save mixes. See the [architecture decision](docs/decisions/001-architecture.md).
 
+## Guitar tablature and Guitar Pro
+
+Analyze **Notes** on an isolated pitched track, then open **Note sheet** or **Chord sheet** and click **Guitar tab**. Filter to one instrument for mixed transcriptions. Select tuning and capo, click frets to audition the original attacks, then choose **Export GP5**. The file contains one editable six-string part with the displayed fingering. No audio is embedded. Existing virtual environments need the updated requirements.
+
+The tab uses the song grid or independent track timing. Check the meter and tempo before export. Missing tempo defaults to 120 BPM. Playback follows the recording, while GP5 uses a fixed rounded tempo and sixteenth-note grid. Early pickups can add leading measures. The arranger favors nearby positions, open strings and keeping notes ringing. It shortens notes when a string is reused, merges duplicate pitches at the same grid position, excludes drums and reports merged or unplayable notes. Fingerings are estimates, and techniques such as slides and bends are not inferred.
+
 ## Run on Windows
 
 Use Python 3.12, Node 24, and WebView2. In PowerShell from the repository root run

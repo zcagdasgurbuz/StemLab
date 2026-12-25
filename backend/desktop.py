@@ -16,6 +16,7 @@ from mixer import Mixer, RATE, Track
 from storage import Library
 import storage_usage
 import analysis
+import gp5
 from history import History
 from track_edits import edit_tracks
 from render import render, export
@@ -190,6 +191,14 @@ class Bridge:
                 with self._histories[key].record(self._library, key, label):
                     selected = edit_tracks(self._library, key, ids, action, name, color, path, levels)
             return dict(session=self._load(key, editing=True), selected=selected)
+
+    def export_tab(self, score):
+        selection = self._window.create_file_dialog(
+            webview.FileDialog.SAVE, save_filename="Guitar.gp5",
+            file_types=("Guitar Pro 5 (*.gp5)",))
+        if not selection:
+            return None
+        return gp5.save(selection if isinstance(selection, str) else selection[0], score)
 
     def export_audio(self, key, ids, mode, fmt, subtype, levels, name):
         with self._commands:

@@ -293,3 +293,17 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .measure.wideMeasure{grid-column:span 2}
 @media(max-width:1150px){#sheetBars{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:965px){#sheetBars{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#tabTools{flex-wrap:wrap;margin-bottom:14px}
+#tabTools select{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px;margin-left:5px}
+#tabInfo{overflow-wrap:anywhere;min-width:0}
+#tabToggle[aria-pressed=true]{background:#203932;color:var(--mint);border-color:#386557}
+#sheetBars.guitarTab{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tabWidth)),1fr))}
+.guitarTab .measure{overflow-x:auto}
+.tabStaff{display:grid;grid-template-rows:22px repeat(6,21px);font:13px Consolas,monospace}
+.tabStaff [data-beat]{grid-row:1/-1;padding-left:5px;border-left:1px solid #354149;color:#9caeba}
+.tabStaff .playingBeat{background:#23483f;color:var(--mint)}
+.tabString{grid-column:1/-1;display:flex;align-items:center;color:#9caeba;gap:7px}
+.tabString:after{content:'';flex:1;height:1px;background:#50606d}
+.tabStaff button{place-self:center;z-index:1;background:#191f26;height:19px;border-radius:4px;padding:0 2px;font:600 13px Consolas,monospace}
+.tabStaff .playingNote{color:#102e25;background:var(--mint)}

@@ -264,8 +264,15 @@
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
 <div id="sheetPanel" hidden>
   <div class="line" id="sheetHead"><strong id="sheetTitle">Chord sheet</strong><small id="sheetTiming"></small><select id="sheetInstrument" aria-label="Filter notes by instrument" hidden></select><span class="space"></span>
+    <button id="tabToggle" aria-pressed="false" hidden>Guitar tab</button>
     <button id="prevChord">Previous chord</button><button id="nextChord">Next chord</button>
     <label><input type="checkbox" id="followChord" checked> Follow</label>
+  </div>
+  <div class="line" id="tabTools" hidden>
+    <label>Tuning <select id="tabTuning"></select></label>
+    <label>Capo <select id="tabCapo"></select></label>
+    <small id="tabInfo" role="status"></small><span class="space"></span>
+    <button class="on" id="saveTab">Export GP5</button>
   </div>
   <div id="sheetBars"></div>
 </div>

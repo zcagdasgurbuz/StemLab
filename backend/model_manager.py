@@ -85,13 +85,12 @@ class ModelManager:
         self.choices = {k:v for k,v in LABELS.items() if self.checks.get(k)=="Ready"}
         models = [dict(id=m["id"], name=m["name"], source=m["source"], stems=m["stems"],
                        size=m["size"], location=str(m["path"])) for m in items.values()]
-        downloads = [dict(id=r["model_id"], name=r["name"], file=r["artifacts"]["release_asset_name"],
-                          size=r["artifacts"]["release_asset_bytes"]) for r in DOWNLOADS]
+        missing = [r["name"] for r in DOWNLOADS if r["model_id"] not in items]
         shared = INTERSECT / "models"
         return dict(models=models, warnings=warnings, devices=self.choices,
                     checks=[dict(name=LABELS[k], result=v) for k,v in self.checks.items()],
                     folder=str(self.local), extra=list(map(str,self.extra)),
-                    shared=str(shared) if shared.is_dir() else None, downloads=downloads)
+                    shared=str(shared) if shared.is_dir() else None, missing=missing)
 
     def start(self, key, device):
         with self.lock:

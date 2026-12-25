@@ -6,8 +6,8 @@ Loaded means session initialization completed. The first inference can allocate 
 
 ## Download and install
 
-1. Open **Models → Setup**. If the model already appears in Models, skip downloading it. The two built-in download buttons open the published ONNX assets in your browser. They do not install software.
-2. Choose [BS RoFormer SW, six stems](https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.2/bs_roformer_sw_6stem_dml.onnx) or [MVSep Mega 53](https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.0/mvsep_mega_53.onnx). Keep the exact filename. These two releases have built-in metadata, so no additional JSON is necessary.
+1. Open **Models → Setup → Browse model releases** to visit the [INTERSECT model releases](https://github.com/tucktuckg00se/intersect-stem-models/releases). Already installed models are available in Models.
+2. For BS RoFormer SW choose `bs_roformer_sw_6stem_dml.onnx` from v0.2.2. For MVSep Mega 53 choose `mvsep_mega_53.onnx` from v0.2.0. Keep the exact filename. These two releases have built-in metadata. Other downloads may require a manifest or unsupported preprocessing.
 3. Use **Open local models folder** and move the file there, or choose **Folders → Add folder** and select the directory containing the ONNX file. Prefer a dedicated model folder. Scanning excludes subdirectories.
 4. Refresh, select a device, and click **Load model**. A checksum mismatch blocks loading. Check the release, filename and download completeness if that happens.
 

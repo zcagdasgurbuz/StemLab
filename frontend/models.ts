@@ -6,7 +6,7 @@ type Catalog = {
   shared:string|null
   extra:string[]
   checks:{name:string,result:string}[]
-  downloads:{id:string,name:string,file:string,size:number}[]
+  missing:string[]
 }
 type ModelState = {status:string, key?:string, device?:string, error?:string}
 
@@ -124,12 +124,11 @@ function bindModels(){
       !cpu?'CPU support is missing. Follow the installation steps below.':
       'CPU is available. For GPU acceleration, install DirectML or configure CUDA.')
     ;(el('instructions') as HTMLDetailsElement).open=!cpu||!gpu
-    el('downloads').replaceChildren()
-    for(const m of catalog.downloads){
-      const installed=catalog.models.some(x=>x.id===m.id)
-      const line=row('downloads',m.name,m.file+' · '+Math.round(m.size/1048576)+' MiB')
-      actionButton(line,installed?'Download again':'Download',()=>link(m.id))
-    }
+    text('availability',catalog.missing.length?
+      'Available to add — '+catalog.missing.join(', '):
+      'Both built-in models are installed. Select one in Models to load it.')
+    const guide=el('installGuide') as HTMLDetailsElement
+    guide.open=!!catalog.missing.length
   }
   async function change(action:'refresh'|'load'|'unload',folder?:number|null){
     if(updating)return

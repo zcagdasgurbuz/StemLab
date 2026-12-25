@@ -13,7 +13,6 @@ import webview
 from mixer import Mixer, RATE, Track
 from storage import Library
 from model_manager import ModelManager, gpu_memory
-from model_registry import DOWNLOADS
 
 
 class Bridge:
@@ -156,8 +155,8 @@ class Bridge:
             self._models.folder(remove=index)
 
     def model_link(self, key):
-        links = {r["model_id"]:r["artifacts"]["release_asset_url"] for r in DOWNLOADS}
-        links.update(runtime="https://onnxruntime.ai/docs/install/",
+        links = dict(catalog="https://github.com/tucktuckg00se/intersect-stem-models/releases",
+                     runtime="https://onnxruntime.ai/docs/install/",
                      cuda="https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html",
                      python="https://www.python.org/downloads/windows/")
         if key == "folder":

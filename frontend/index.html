@@ -65,13 +65,16 @@
       <p>The project requirements include CPU and DirectML. Use one ONNX Runtime package per environment. CUDA requires a separate compatible setup. Restart StemLab and click Refresh.</p>
       <div class="line guides"><button data-link="python">Python</button><button data-link="runtime">ONNX Runtime</button><button data-link="cuda">CUDA guide</button></div>
     </details>
-    <b>Install a model</b>
-    <p>1. Choose an ONNX download below. It opens in your browser.</p>
-    <div id="downloads"></div>
-    <p>2. Keep the filename unchanged. Move the file to the local models folder or add its directory in Folders.</p>
-    <button data-link="folder">Open local models folder</button>
-    <p>3. Click Refresh, choose the model and device, then Load model. StemLab checks the file checksum when it loads.</p>
-    <small>Other compatible models need a JSON manifest beside the ONNX file.</small>
+    <b>Model catalog</b>
+    <p id="availability"></p>
+    <button data-link="catalog">Browse model releases ↗</button>
+    <details id="installGuide">
+      <summary>How to add a model</summary>
+      <p>StemLab recognizes BS RoFormer SW (v0.2.2) and MVSep Mega 53 (v0.2.0). Other stereo waveform models need a matching JSON manifest. Spectral models are not supported yet.</p>
+      <p>Save the ONNX file with its original filename in the local models folder or add its directory under Folders.</p>
+      <button data-link="folder">Open local models folder</button>
+      <p>Click Refresh, then choose a model and device in Models. Load model verifies the checksum.</p>
+    </details>
   </div>
   <small id="modelWarning" role="alert"></small>
 </dialog>

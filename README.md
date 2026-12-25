@@ -57,7 +57,13 @@ The **Include** menu filters both selection modes. The preview shows each track 
 
 The first three options include muted tracks. Combining sources with their stems may double the signal. Current audible mix always uses the whole project.
 
-All exports are stereo at 44.1 kHz. Choose WAV (16-bit or 24-bit PCM, 32-bit float), FLAC (16-bit or 24-bit), or MP3 (128, 192, 256 or 320 kbps CBR). Selected audio above full scale needs lower levels or float WAV. The last folder is remembered and filename collisions get numbered suffixes.
+All exports are stereo at 44.1 kHz. Choose WAV (16-bit or 24-bit PCM, 32-bit float), FLAC (16-bit or 24-bit), or MP3 (128, 192, 256 or 320 kbps CBR). The last folder is remembered and filename collisions get numbered suffixes.
+
+- **Preserve original** defaults to 32-bit float WAV and keeps over-range samples. For unmodified stems, export individually and uncheck **Apply track gain and pan**.
+- **Prevent clipping** is the default for PCM, FLAC and MP3. Only over-range files are attenuated, to -0.1 dBFS for PCM or -1 dBFS before MP3 encoding. Lossy decoding can change peaks.
+- **Normalize** adjusts each non-silent file to a sample peak of -1 dBFS by default. Set a target from -60 to 0 dBFS.
+
+Peak adjustments use one gain across both channels after mixing. Separate files are adjusted independently. To retain relative levels between stems, use float WAV with Preserve original.
 
 ### Reduce reverb
 

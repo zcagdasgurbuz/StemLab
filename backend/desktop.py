@@ -200,7 +200,7 @@ class Bridge:
             return None
         return gp5.save(selection if isinstance(selection, str) else selection[0], score)
 
-    def export_audio(self, key, ids, mode, fmt, subtype, levels, name):
+    def export_audio(self, key, ids, mode, fmt, subtype, levels, name, peak_mode=None, target_db=-1):
         with self._commands:
             tracks, settings = self._selection(key, self._ids if mode == "mix" else ids)
             pref = self._library.root / "export-folder.txt"
@@ -213,7 +213,7 @@ class Bridge:
             if not folders:
                 return None
             folder = Path(folders[0])
-            paths = export(folder, tracks, settings, mode, subtype, levels, name, fmt)
+            paths = export(folder, tracks, settings, mode, subtype, levels, name, fmt, peak_mode, target_db)
             try:
                 pref.write_text(str(folder), encoding="utf8")
             except OSError:

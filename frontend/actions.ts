@@ -27,6 +27,7 @@ function bindActions(){
   const scope=el('scope') as HTMLSelectElement
   const format=el('format') as HTMLSelectElement
   const quality=el('quality') as HTMLSelectElement
+  const peak=el('peakMode') as HTMLSelectElement,target=field('peakTarget')
   const name=field('trackName'), color=field('color'), auto=field('autoColor')
   const apply=el('applyAction') as HTMLButtonElement
   const actions:Record<string,string>={edit:'Rename & color',duplicate:'Duplicate track',
@@ -39,12 +40,34 @@ function bindActions(){
       [new Option('24-bit PCM','PCM_24'),new Option('16-bit PCM','PCM_16')]
     if(format.value==='WAV')options.push(new Option('32-bit float','FLOAT'))
     quality.replaceChildren(...options)
+    if(format.value==='WAV')quality.value='FLOAT'
+  }
+  function peakControls(){
+    const exporting=action==='export',normalizing=exporting&&peak.value==='normalize'
+    el('peakFields').hidden=el('peakHint').hidden=!exporting
+    el('peakTargetField').hidden=target.disabled=!normalizing
+    const hint=normalizing?'Adjusts each file to the target sample peak.':
+      peak.value==='prevent'?'Only reduces files that exceed full scale.':
+      'Keeps peaks above 0 dBFS. No automatic gain adjustment.'
+    text('peakHint',hint+(format.value==='MP3'?' Decoded MP3 peaks may vary.':''))
+  }
+  function defaultPeak(){
+    if(peak.value!=='normalize')peak.value=quality.value==='FLOAT'?'preserve':'prevent'
+    text('actionError','')
+    peakControls()
   }
   formats()
-  format.onchange=formats
+  format.onchange=()=>{formats();defaultPeak()}
+  quality.onchange=defaultPeak
+  peak.onchange=()=>{
+    if(peak.value==='preserve'&&quality.value!=='FLOAT'){format.value='WAV';formats()}
+    text('actionError','')
+    peakControls()
+  }
   function fields(){
     const exporting=action==='export', mixdown=exporting&&mode.value==='mix'
     const titled=action==='edit'||action==='merge'||(exporting&&mode.value!=='individual')
+    peakControls()
     el('titleField').hidden=!titled
     name.required=titled
     el('modeField').hidden=el('fileFields').hidden=!exporting
@@ -126,7 +149,7 @@ function bindActions(){
       await flush()
       const levels=field('levels').checked
       if(action==='export'){
-        const paths=await api.export_audio(session.project,ids,mode.value,format.value,quality.value,levels,name.value.trim())
+        const paths=await api.export_audio(session.project,ids,mode.value,format.value,quality.value,levels,name.value.trim(),peak.value,target.disabled?-1:target.valueAsNumber)
         if(!paths)return
         const path=paths[0]
         text('message',paths.length===1?'Exported '+path:'Exported '+paths.length+' files to '+path.slice(0,path.lastIndexOf('\\')))

@@ -14,7 +14,7 @@ from mixer import RATE, routing
 CBR = {"128": .65, "192": .42, "256": .20, "320": .05}
 
 
-def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, fmt="WAV"):
+def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, fmt="WAV", peak_mode=None, target_db=-1):
     options = {}
     if fmt == "MP3" and subtype in CBR:
         options = dict(bitrate_mode="CONSTANT", compression_level=CBR[subtype])
@@ -31,7 +31,8 @@ def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, 
     if not routes or any(not len(data) for data, _ in routes):
         raise ValueError("Check for offline tracks or an empty mix.")
     frames = max(len(t.samples) for t in tracks)
-    with sf.SoundFile(path, "w", RATE, 2, subtype=subtype, format=fmt, **options) as dest:
+
+    def blocks():
         for start in range(0, frames, 65536):
             block = np.zeros((min(65536, frames-start), 2), dtype="float32")
             for data, gains in routes:
@@ -39,10 +40,31 @@ def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, 
                 block[:len(chunk)] += chunk * gains
             if not np.isfinite(block).all():
                 raise ValueError("Invalid audio in render.")
-            if audible:
-                np.clip(block, -1, 1, out=block)
-            elif subtype != "FLOAT" and np.abs(block).max() > 1:
-                raise ValueError("Peak above 0 dBFS. Lower the gain or use 32-bit float.")
+            yield block
+
+    if peak_mode is None:
+        peak_mode = "preserve" if subtype == "FLOAT" else "prevent"
+    if peak_mode not in ("preserve", "prevent", "normalize"):
+        raise ValueError("Unknown peak handling mode.")
+    if peak_mode == "preserve" and subtype != "FLOAT":
+        raise ValueError("Preserving peaks requires 32-bit float WAV.")
+
+    # One constant gain per output file, measured after routing and summing.
+    # Scan in blocks so even a long mix needs no second full-length buffer.
+    gain = 1.0
+    if peak_mode != "preserve":
+        if peak_mode == "normalize" and (type(target_db) not in (int, float) or not -60 <= target_db <= 0):
+            raise ValueError("Choose a normalization target from -60 to 0 dBFS.")
+        peak = max(float(np.max(np.abs(block))) for block in blocks())
+        ceiling = {"PCM_16": 1 - 2**-15, "PCM_24": 1 - 2**-23}.get(subtype, 1.0)
+        if peak_mode == "normalize" and peak:
+            gain = min(ceiling, 10 ** (target_db / 20)) / peak
+        elif peak > ceiling:
+            gain = 10 ** ((-1 if fmt == "MP3" else -0.1) / 20) / peak
+    with sf.SoundFile(path, "w", RATE, 2, subtype=subtype, format=fmt, **options) as dest:
+        for block in blocks():
+            if gain != 1.0:
+                np.multiply(block, gain, out=block, dtype=np.float64)
             dest.write(block)
 
 
@@ -53,7 +75,7 @@ def filename(name):
     return title
 
 
-def export(folder, tracks, settings, mode, subtype, levels, name, fmt="WAV"):
+def export(folder, tracks, settings, mode, subtype, levels, name, fmt="WAV", peak_mode=None, target_db=-1):
     if mode not in ("individual", "combined", "mix") or not tracks:
         raise ValueError("Choose tracks and an export mode.")
     batch = [(t.name, [t], [s]) for t, s in zip(tracks, settings)] if mode == "individual" else [
@@ -62,7 +84,7 @@ def export(folder, tracks, settings, mode, subtype, levels, name, fmt="WAV"):
     with TemporaryDirectory(dir=folder) as staging:
         for i, (label, group, controls) in enumerate(batch):
             temp = Path(staging) / f"{i}.part"
-            render(temp, group, controls, subtype, mode == "mix", levels, fmt)
+            render(temp, group, controls, subtype, mode == "mix", levels, fmt, peak_mode, target_db)
         for i, (label, _, _) in enumerate(batch):
             base = filename(label)
             temp = Path(staging) / f"{i}.part"

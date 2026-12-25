@@ -340,6 +340,15 @@
     <label>Format<select id="format"><option>WAV</option><option>FLAC</option><option>MP3</option></select></label>
     <label><span id="qualityLabel">Bit depth</span><select id="quality"></select></label>
   </div>
+  <div id="peakFields" class="line">
+    <label>Peak handling<select id="peakMode">
+      <option value="preserve">Preserve original (float WAV)</option>
+      <option value="prevent">Prevent clipping</option>
+      <option value="normalize">Normalize</option>
+    </select></label>
+    <label id="peakTargetField" hidden>Target (dBFS)<input type="number" id="peakTarget" required min="-60" max="0" step="0.1" value="-1" disabled></label>
+  </div>
+  <small id="peakHint"></small>
   <label id="levelField"><input type="checkbox" id="levels" checked> Apply track gain and pan</label>
   <p id="actionHint"></p>
   <small id="actionError" role="alert"></small>

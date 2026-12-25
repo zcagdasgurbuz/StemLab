@@ -54,10 +54,38 @@ class ExportTest(unittest.TestCase):
             path, = export(self.root, [self.track]*3, settings, mode, "FLOAT", levels, mode)
             np.testing.assert_array_equal(sf.read(path)[0][0], expected)
 
-    def test_overload_leaves_no_partial_files(self):
-        self.track.samples[-1] = [.75, -.75]
-        with self.assertRaisesRegex(ValueError, "Peak"):
-            export(self.root, [self.track]*2, [self.controls]*2, "combined", "PCM_24", True, "Sum")
+    def test_prevention_scans_entire_sum_and_keeps_stereo_balance(self):
+        samples = np.zeros((70000, 2), dtype="float32")
+        samples[0], samples[-1] = [.25, -.125], [.5, -.75]
+        track = Track("Long", samples, [])
+        controls = dict(self.controls, mute=False)
+        for mode in ("combined", "mix"):
+            path, = export(self.root, [track]*2, [controls]*2, mode, "PCM_24", True, mode)
+            np.testing.assert_allclose(sf.read(path)[0], samples * (10**(-.1/20)/.75), atol=2e-7)
+        path, = export(self.root, [track]*2, [controls]*2, "mix", "FLOAT", True, "Full")
+        np.testing.assert_array_equal(sf.read(path)[0], 2*samples)
+
+    def test_individual_protection_and_normalization(self):
+        loud = Track("Loud", np.array([[1.5, -.75]], dtype="float32"), [])
+        quiet = Track("Quiet", np.array([[.25, -.125]], dtype="float32"), [])
+        for mode, target in [("prevent", -1), ("normalize", -6)]:
+            paths = export(self.root, [loud, quiet, self.track], [self.controls]*3,
+                           "individual", "PCM_16", False, "", "FLAC", mode, target)
+            peak = 10**((-.1 if mode == "prevent" else target)/20)
+            np.testing.assert_allclose(sf.read(paths[0])[0][0], [peak, -peak/2], atol=4e-5)
+            level = .25 if mode == "prevent" else peak
+            np.testing.assert_allclose(sf.read(paths[1])[0][0], [level, -level/2], atol=4e-5)
+            self.assertFalse(sf.read(paths[2])[0].any())
+        np.testing.assert_array_equal(loud.samples, [[1.5, -.75]])
+
+    def test_invalid_options_and_audio_leave_no_partial_files(self):
+        for mode, target in [("preserve", -1), ("normalize", 1), ("normalize", float("nan")), ("bad", 0)]:
+            with self.assertRaises(ValueError):
+                export(self.root, [self.track], [self.controls], "individual", "PCM_24", True, "",
+                       "WAV", mode, target)
+        bad = Track("Bad", np.array([[np.inf, 0]], dtype="float32"), [])
+        with self.assertRaisesRegex(ValueError, "Invalid audio"):
+            export(self.root, [self.track, bad], [self.controls]*2, "individual", "PCM_24", True, "")
         self.assertFalse(list(self.root.iterdir()))
 
     def test_edit_copy_merge_remove_and_reopen(self):

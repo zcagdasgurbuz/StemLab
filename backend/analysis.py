@@ -55,6 +55,7 @@ def view(db, key):
         params = json.loads(config)
         if params["version"] == VERSION:
             data[tid] = dict(neural="engine" in params, tasks=params["tasks"], instrument=params.get("instrument"),
+                             variant=transcription.variant(params.get("transcriber")),
                              overrides=json.loads(overrides), reference=False,
                              independent=mode == "independent", result=json.loads(result))
             entry = data[tid]
@@ -74,7 +75,7 @@ def view(db, key):
     return data
 
 
-def run(bridge, key, track, tasks, overrides, reference, neural=False, force=False, independent=False, instrument=None):
+def run(bridge, key, track, tasks, overrides, reference, neural=False, force=False, independent=False, instrument=None, variant="large"):
     if reference and independent:
         raise ValueError("A project timing source cannot use independent timing.")
     validate(tasks, overrides)
@@ -88,7 +89,9 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
     if instrument is not None:
         if instrument not in transcription.INSTRUMENTS or "notes" not in tasks:
             raise ValueError("Choose a supported transcription instrument and enable notes.")
-        params.update(transcriber=transcription.ENGINE, instrument=instrument)
+        if variant not in transcription.VARIANTS:
+            raise ValueError("Unknown MuScriptor model size.")
+        params.update(transcriber=transcription.ENGINES[variant], instrument=instrument)
         python = str(analysis_models.PYTHON)
     config = json.dumps(params)
     lib = bridge._library
@@ -99,7 +102,7 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
         cached = not force and lib.db.execute(
             "SELECT 1 FROM analysis_cache WHERE digest=? AND config=?", (digest, config)).fetchone()
         if not cached:
-            if instrument and (problem := transcription.status()["problem"]):
+            if instrument and (problem := transcription.problem(variant)):
                 raise ValueError(problem)
             worker = bridge._analysis_worker = subprocess.Popen(
                 [python, "-X", "utf8", str(Path(__file__).resolve()), str(lib.path(digest)), config],
@@ -151,5 +154,5 @@ if __name__ == "__main__":
         else:
             result = {}
         if instrument:
-            result.update(transcription.run(samples, RATE, instrument))
+            result.update(transcription.run(samples, RATE, instrument, transcription.variant(settings["transcriber"])))
     print(json.dumps(result, allow_nan=False))

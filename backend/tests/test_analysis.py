@@ -31,6 +31,20 @@ class FeatureTests(unittest.TestCase):
             [.125, .41, "G4", "violin", 67],
             [.7, .71, "C2", "drums", 36]])
 
+    def test_variant_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / ".ready").touch()
+            (path / "model.safetensors").write_bytes(b"123")
+            (path / "config.json").write_text('{"dim":1536,"num_heads":24,"num_layers":48,"card":1395}')
+            with patch.object(transcription, "PACKAGES", path), patch.object(transcription, "folder", return_value=path), \
+                    patch.object(transcription.models, "PYTHON", Path(sys.executable)), \
+                    patch.dict(transcription.VARIANTS, {k: (v[0], 3, v[2]) for k, v in transcription.VARIANTS.items()}):
+                self.assertEqual(transcription.problem("large"), "")
+                self.assertIn("config.json", transcription.problem("medium"))
+                (path / "model.safetensors").write_bytes(b"1")
+                self.assertIn("bytes", transcription.problem("large"))
+
     def test_invalid_instrument_rejected_before_worker(self):
         with self.assertRaises(ValueError):
             analysis.run(None, "", "", ["notes"], {}, False, instrument="bad")
@@ -123,7 +137,7 @@ class AnalysisPersistence(unittest.TestCase):
                     self.assertEqual(result["data"][first]["result"]["bpm"], 123)
                     self.assertEqual(result["data"][second]["overrides"]["bpm"], 90)
                     self.assertEqual(worker.call_count, 2)
-                with patch("analysis.transcription.status", return_value={"problem": ""}), \
+                with patch("analysis.transcription.problem", return_value=""), \
                         patch("analysis.subprocess.Popen") as worker:
                     worker.return_value.returncode = 0
                     worker.return_value.communicate.return_value = ('{"notes":[]}', "")
@@ -132,6 +146,12 @@ class AnalysisPersistence(unittest.TestCase):
                         self.assertEqual(result["data"][first]["instrument"], instrument)
                     self.assertTrue(result["cached"])
                     self.assertEqual(worker.call_count, 2)
+                    self.assertEqual(result["data"][first]["variant"], "large")
+                    medium = analysis.run(bridge, key, first, ["notes"], {}, False,
+                                          instrument="voice", variant="medium")
+                    self.assertFalse(medium["cached"])
+                    self.assertEqual(medium["data"][first]["variant"], "medium")
+                    self.assertEqual(worker.call_count, 3)
                 lib.set_deleted(key, True)
                 purge_trash(lib, key, trash_plan(lib, key)[0])
                 for table in ("track_analysis", "analysis_cache"):

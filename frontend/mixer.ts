@@ -6,9 +6,9 @@ type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:n
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
-  transcription_status():Promise<{problem:string,instruments:string[]}>
+  transcription_status():Promise<{problems:Record<string,string>,instruments:string[]}>
   analysis_available():Promise<boolean>
-  analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean,force:boolean,independent:boolean,instrument:string|null):Promise<{data:AnalysisMap,cached:boolean}>
+  analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean,force:boolean,independent:boolean,instrument:string|null,variant:string):Promise<{data:AnalysisMap,cached:boolean}>
   analysis_cancel():Promise<void>
   trash_preview(key:string|null):Promise<TrashPlan>
   trash_delete(key:string|null,preview:TrashPlan):Promise<{removed:number,failed:number,lists:Lists}>

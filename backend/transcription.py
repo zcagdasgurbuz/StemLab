@@ -1,4 +1,5 @@
 """MuScriptor inference stays in the cancellable analysis worker."""
+import json
 import os
 from pathlib import Path
 import sys
@@ -6,9 +7,19 @@ import sys
 import analysis_models as models
 
 PACKAGES = models.CACHE / "muscriptor-packages"
-FOLDER = "muscriptor-medium"
-SHA = "ac80adbdf85d87231735fd948af7013441c0afced316c4e9067fd5d8a7fb97ec"
-ENGINE = "muscriptor-0.4.0-medium-" + SHA[:12] + "-v1"
+VARIANTS = {
+    "large": ("ac4eb6ea87dfc26b6ca6b954c6b967ab87ad4c7d08e078b25214f13ed051f397",
+              5465642136, (1536, 24, 48, 1395)),
+    "medium": ("ac80adbdf85d87231735fd948af7013441c0afced316c4e9067fd5d8a7fb97ec",
+               1228144472, (1024, 16, 24, 1395)),
+}
+ENGINES = {size: f"muscriptor-0.4.0-{size}-{spec[0][:12]}-v1" for size, spec in VARIANTS.items()}
+
+
+def variant(engine):
+    return next((size for size, name in ENGINES.items() if name == engine), None)
+
+
 INSTRUMENTS = (
     "auto", "acoustic_guitar", "clean_electric_guitar", "distorted_electric_guitar",
     "electric_bass", "acoustic_bass", "voice", "drums", "acoustic_piano", "electric_piano",
@@ -20,22 +31,38 @@ INSTRUMENTS = (
 )
 
 
-def folder():
-    custom = os.environ.get("STEMLAB_MUSCRIPTOR_DIR")
+def folder(size):
+    custom = os.environ.get(f"STEMLAB_MUSCRIPTOR_{size.upper()}_DIR")
+    if size == "medium" and not custom:
+        custom = os.environ.get("STEMLAB_MUSCRIPTOR_DIR")
     if custom:
         return Path(custom)
-    local = models.MODELS / FOLDER
-    return local if (local / "model.safetensors").exists() else Path.home() / "Downloads" / FOLDER
+    name = f"muscriptor-{size}"
+    local = models.MODELS / name
+    return local if (local / "model.safetensors").exists() else Path.home() / "Downloads" / name
+
+
+def problem(size):
+    if not models.PYTHON.is_file() or not (PACKAGES / ".ready").is_file():
+        return "Run Setup-MuScriptor.ps1 in the StemLab folder."
+    path = folder(size)
+    _, length, architecture = VARIANTS[size]
+    try:
+        if (path / "model.safetensors").stat().st_size != length:
+            return f"Check the MuScriptor {size.title()} download in {path}. Expected {length:,} bytes."
+        config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+        fields = ("dim", "num_heads", "num_layers", "card")
+        if isinstance(config, dict) and tuple(config.get(k) for k in fields) == architecture:
+            return ""
+    except OSError:
+        return f"Place model.safetensors and config.json in {path}."
+    except ValueError:
+        pass
+    return f"Check config.json in {path}. Expected MuScriptor {size.title()}."
 
 
 def status():
-    path = folder()
-    problem = ""
-    if not models.PYTHON.is_file() or not (PACKAGES / ".ready").is_file():
-        problem = "Run Setup-MuScriptor.ps1 in the StemLab folder."
-    elif not all((path / f).is_file() for f in ("model.safetensors", "config.json")):
-        problem = f"Place model.safetensors and config.json in {path}."
-    return dict(problem=problem, instruments=INSTRUMENTS)
+    return dict(problems={size: problem(size) for size in VARIANTS}, instruments=INSTRUMENTS)
 
 
 def collect(events, duration):
@@ -55,15 +82,14 @@ def collect(events, duration):
     return sorted(notes, key=lambda n: (n[0], n[4]))
 
 
-def run(samples, rate, instrument):
-    problem = status()["problem"]
-    if problem:
-        raise ValueError(problem)
-    weights = folder() / "model.safetensors"
+def run(samples, rate, instrument, size):
+    if issue := problem(size):
+        raise ValueError(issue)
+    weights = folder(size) / "model.safetensors"
     try:
-        models.verify(weights, SHA)
+        models.verify(weights, VARIANTS[size][0])
     except ValueError:
-        raise ValueError("MuScriptor Medium checksum mismatch. Check the model download.") from None
+        raise ValueError(f"MuScriptor {size.title()} checksum mismatch. Check the model download.") from None
     os.environ["HF_HUB_OFFLINE"] = "1"
     sys.path.insert(0, str(PACKAGES))
     import torch

@@ -261,8 +261,8 @@ class Bridge:
     def transcription_status(self):
         return analysis.transcription.status()
 
-    def analyze_track(self, key, track, tasks, overrides, reference, neural=False, force=False, independent=False, instrument=None):
-        return analysis.run(self, key, track, tasks, overrides, reference, neural, force, independent, instrument)
+    def analyze_track(self, key, track, tasks, overrides, reference, neural=False, force=False, independent=False, instrument=None, variant="large"):
+        return analysis.run(self, key, track, tasks, overrides, reference, neural, force, independent, instrument, variant)
 
     def analysis_cancel(self):
         with self._commands:

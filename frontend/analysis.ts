@@ -5,7 +5,7 @@ const drumNames:Record<number,string>={35:'Kick',36:'Kick',37:'Rim',38:'Snare',3
 function noteName(n:TimedLabel){
   return n[3]==='drums'?drumNames[n[4]!]||'Hit '+n[4]:n[2]
 }
-type AnalysisMap=Record<string,{neural?:boolean,instrument?:string,tasks:string[],overrides:Overrides,reference:boolean,independent?:boolean,
+type AnalysisMap=Record<string,{neural?:boolean,instrument?:string,variant?:string,tasks:string[],overrides:Overrides,reference:boolean,independent?:boolean,
   result:Overrides & {notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string,noteDevice?:string}}>
 let updateMusicSelection=()=>{},drawMusic=()=>{},musicPosition=(_seconds:number)=>{}
 
@@ -67,12 +67,12 @@ function bindAnalysis(){
   const instrument=el('noteInstrument') as HTMLSelectElement
   const filter=el('sheetInstrument') as HTMLSelectElement
   filter.onchange=draw
-  let noteProblem='Checking local installation…'
+  let problems:Record<string,string>={}
   function noteControls(){
     el('noteSettings').hidden=!tasks.notes.checked
-    const useModel=noteEngine.value==='muscriptor'
+    const useModel=noteEngine.value!=='classic'
     el('instrumentField').hidden=!useModel
-    text('noteHint',useModel?noteProblem||'Choose one instrument for an isolated stem. Use Auto-detect for a mix.':'Tracks one pitch at a time.')
+    text('noteHint',useModel?problems[noteEngine.value]||'Choose one instrument for an isolated stem. Use Auto-detect for a mix.':'Tracks one pitch at a time.')
   }
   noteEngine.onchange=tasks.notes.onchange=noteControls
   const key=el('manualKey') as HTMLSelectElement
@@ -413,7 +413,7 @@ function bindAnalysis(){
       box.checked=saved?saved.tasks.includes(task):project?task!=='notes':guitar?task==='harmony':task==='notes'
     }
     timingControls()
-    noteEngine.value=saved?.instrument||!noteProblem?'muscriptor':'classic'
+    noteEngine.value=saved?.variant||(!problems.large?'large':!problems.medium?'medium':'classic')
     instrument.value=saved?.instrument||'auto'
     noteControls()
     input('manualBpm').value=String(settings.bpm??'')
@@ -423,7 +423,7 @@ function bindAnalysis(){
     input('manualMeter').value=settings.meter||''
     engine.value=available&&saved?.neural!==false?'neural':'classic'
     const result=saved?.result
-    text('estimates',result?(saved?.instrument?'MuScriptor · '+instrumentName(saved.instrument):saved?.neural?'Neural':'Built-in')+' · Track estimate · '+[describe(result),(result.noteDevice||result.device)?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
+    text('estimates',result?(saved?.instrument?'MuScriptor '+instrumentName(saved.variant||'medium')+' · '+instrumentName(saved.instrument):saved?.neural?'Neural':'Built-in')+' · Track estimate · '+[describe(result),(result.noteDevice||result.device)?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
     text('analysisRun',saved?'Reanalyze':'Analyze')
     text('analysisStatus',saved?'Run again without using the cache. Manual settings stay in effect.':'Only this track will be analyzed.')
   }
@@ -432,9 +432,9 @@ function bindAnalysis(){
     if(busy||separating||dialog.open)return
     try{
       const status=await api.transcription_status()
-      noteProblem=status.problem
+      problems=status.problems
       instrument.replaceChildren(...status.instruments.map(id=>new Option(instrumentName(id),id)))
-    }catch(e){noteProblem=String(e)}
+    }catch(e){problems={large:String(e),medium:String(e)}}
     if(busy||separating||dialog.open)return
     track.replaceChildren(...session.tracks.filter(t=>t.frames).map(t=>new Option(t.name,t.id)))
     if(session.tracks[selectedIndex()]?.frames)track.value=selectedId
@@ -450,7 +450,8 @@ function bindAnalysis(){
     const force=!!session.analysis[track.value]
     const selected=Object.keys(tasks).filter(k=>tasks[k as keyof typeof tasks].checked)
     if(!selected.length)return text('analysisStatus','Choose at least one analysis.')
-    const useModel=tasks.notes.checked&&noteEngine.value==='muscriptor'
+    const useModel=tasks.notes.checked&&noteEngine.value!=='classic'
+    const noteProblem=problems[noteEngine.value]
     if(useModel&&noteProblem)return text('analysisStatus',noteProblem)
     const overrides:Overrides={}
     if(input('manualMeter').value)overrides.meter=input('manualMeter').value
@@ -465,7 +466,7 @@ function bindAnalysis(){
     text('analysisStatus','Analyzing locally…')
     const current=session
     try{
-      const response=await api.analyze_track(session.project!,track.value,selected,overrides,mode.value==='project',engine.value==='neural',force,mode.value==='independent',useModel?instrument.value:null)
+      const response=await api.analyze_track(session.project!,track.value,selected,overrides,mode.value==='project',engine.value==='neural',force,mode.value==='independent',useModel?instrument.value:null,noteEngine.value)
       if(session!==current){text('analysisStatus','Project changed. Reopen Analyze.');return}
       session.analysis=response.data
       updateMusicSelection()

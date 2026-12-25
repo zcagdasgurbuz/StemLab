@@ -8,6 +8,8 @@
 
 ## UI ideas for later review
 
+- **Medium** — Make it easy to reset mixer settings for one stem or all stems. Keep the existing Reset mix action and add a per-stem reset that leaves other stems unchanged.
+- **Low** — Double-click a displayed gain or pan value to type an exact number. Keep double-clicking the slider itself as the shortcut to reset that value.
 - Revisit the status bar once autosave is available. Keep output latency and underrun information accessible.
 - Collect additional UI requests before the polish pass.
 

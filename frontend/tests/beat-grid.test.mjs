@@ -5,7 +5,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 
 const code=stripTypeScriptTypes(readFileSync(new URL('../analysis.ts',import.meta.url),'utf8'))
-const {measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds})')
+const {measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,sheetNotes,playingAttacks}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,sheetNotes,playingAttacks})')
 
 test('notes stay ordered within beats, including sustains, rests and exact boundaries',()=>{
   const notes=[[0,.2,'E4'],[.25,1,'G4'],[1,1.25,'G4'],[2,3,'A4']]
@@ -81,5 +81,30 @@ test('only new attacks light up, including simultaneous notes and quick repeats'
   assert.deepEqual(lit(.1),['E4'])
   assert.deepEqual(lit(.17),[])
   assert.deepEqual(lit(.21),['E4'])
-  assert.deepEqual(lit(.4),[])
+  assert.deepEqual(lit(.4),['E4'])
+  assert.deepEqual(lit(.51),[])
+})
+
+test('early attacks cross a bar without blinking or lighting a held copy',()=>{
+  const notes=[[1.72,1.97,'A3'],[1.97,2.22,'C4'],[2.22,2.47,'G3']]
+  const display=sheetNotes(notes,[1.5,2,2.5],.5)
+  assert.equal(display[1][0],2)
+  assert.equal(notes[1][0],1.97)
+  assert.equal(notesByBeat(display,[1.5],2)[0].length,1)
+  assert.equal(notesByBeat(display,[2],2.5)[0][0].held,false)
+  const ends=attackEnds(notes)
+  const events=notes.map(([start],i)=>({start,end:ends[i],button:i}))
+  for(const t of [1.97,2,2.15,2.219])assert.deepEqual(Array.from(playingAttacks(events,t)),[1])
+  assert.deepEqual(Array.from(playingAttacks(events,2.22)),[2])
+  assert.equal(playingAttacks(events,2.48).length,0)
+  assert.equal(playingAttacks(events,0).length,0)
+})
+
+test('very short notes stay before the boundary and chords light together',()=>{
+  const notes=[[.46,.49,'G3'],[.49,.8,'C4'],[.49,.9,'E4']]
+  assert.equal(sheetNotes(notes,[0,.5],.5)[0][0],.46)
+  const ends=attackEnds(notes)
+  const events=notes.map(([start],i)=>({start,end:ends[i],button:i}))
+  assert.equal(playingAttacks(events,.7).length,2)
+  assert.equal(playingAttacks(events,.91).length,0)
 })

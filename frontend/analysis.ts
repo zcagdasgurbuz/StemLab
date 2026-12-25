@@ -60,9 +60,40 @@ function attackEnds(notes:TimedLabel[]){
   for(let i=notes.length-1;i>=0;i--){
     const [start,end]=notes[i]
     if(i+1<notes.length&&notes[i+1][0]>start)next=notes[i+1][0]
-    ends[i]=Math.min(end,next,start+.15)
+    ends[i]=Math.min(end,next,start+.3)
   }
   return ends
+}
+
+// Display a slightly early attack under its intended beat. Keep the original
+// event untouched for seeking and highlight timing, including across bar lines.
+function sheetNotes(notes:TimedLabel[],beats:number[],step:number){
+  let j=0
+  const tolerance=Math.min(.06,step*.12)
+  return notes.map((n,i)=>{
+    while(j<beats.length&&beats[j]<n[0])j++
+    const beat=beats[j]
+    if(!(beat>n[0]&&beat-n[0]<=tolerance+1e-6&&n[1]>beat))return n
+    if(notes[i+1]?.[0]<beat&&notes[i+1][0]>n[0])return n
+    const copy:TimedLabel=[...n]
+    copy[0]=beat
+    return copy
+  })
+}
+
+type Attack={start:number,end:number,button:HTMLElement}
+function playingAttacks(events:Attack[],t:number){
+  let lo=0,hi=events.length
+  while(lo<hi){
+    const mid=(lo+hi)>>1
+    if(events[mid].start<=t)lo=mid+1
+    else hi=mid
+  }
+  const result:HTMLElement[]=[]
+  for(let i=lo-1;i>=0&&events[i].start===events[lo-1].start;i--){
+    if(t<events[i].end)result.push(events[i].button)
+  }
+  return result
 }
 
 function bindAnalysis(){
@@ -252,6 +283,7 @@ function bindAnalysis(){
   let activeBeat:HTMLElement|null=null
   let currentEvent=-1
   let activeNotes:HTMLElement[]=[]
+  let noteAttacks:Attack[]=[]
   function setSheet(open:boolean){
     el('sheetToggle').setAttribute('aria-pressed',String(open))
     el('sheetPanel').hidden=!open
@@ -260,6 +292,7 @@ function bindAnalysis(){
       el('sheetBars').replaceChildren()
       cells=[]
       activeNotes=[]
+      noteAttacks=[]
       activeBeat=currentCell=null
     }
   }
@@ -285,8 +318,7 @@ function bindAnalysis(){
       activeBeat=beat
       activeBeat?.classList.add('playingBeat')
     }
-    const playing=Array.from((beat||active)?.querySelectorAll<HTMLElement>('[data-note]:not(.heldNote)')||[])
-      .filter(n=>Number(n.dataset.start)<=t&&t<Number(n.dataset.attackEnd))
+    const playing=playingAttacks(noteAttacks,t)
     for(const n of activeNotes)if(!playing.includes(n))n.classList.remove('playingNote')
     for(const n of playing)if(!activeNotes.includes(n))n.classList.add('playingNote')
     activeNotes=playing
@@ -312,7 +344,11 @@ function bindAnalysis(){
     currentCell=null
     currentEvent=-1
     cells=[]
-    const ends=latestEnds(notes),attacks=attackEnds(notes)
+    noteAttacks=[]
+    activeNotes=[]
+    const boundaries=numbered?bars.flatMap((t,i)=>measureBeats(t,bars[i+1]??ending,detected,step,count)):[]
+    const display=sheetNotes(notes,boundaries,step)
+    const ends=latestEnds(display),attacks=attackEnds(notes)
     const add=(start:number,end:number,label:string,numberedBar=false)=>{
       if(end<=start)return
       const cell=document.createElement('div')
@@ -364,7 +400,7 @@ function bindAnalysis(){
         else cell.append(button)
       })
       if(notes.length){
-        const groups=notesByBeat(notes,starts.length?starts:[start],end,ends)
+        const groups=notesByBeat(display,starts.length?starts:[start],end,ends)
         groups.forEach((group,j)=>{
           const row=document.createElement('div')
           row.className='beatNotes'
@@ -372,8 +408,7 @@ function bindAnalysis(){
             const [a,,,part]=notes[index],name=noteName(notes[index])
             const button=document.createElement('button')
             button.dataset.note=String(index)
-            button.dataset.start=String(a)
-            button.dataset.attackEnd=String(attacks[index])
+            if(!held)noteAttacks.push({start:a,end:attacks[index],button})
             button.textContent=held?'–'+name:name
             button.classList.toggle('heldNote',held)
             button.title=(part?instrumentName(part)+' · ':'')+(held?'Held from ':'Starts at ')+clock(a,true)+' · '+name
@@ -395,6 +430,7 @@ function bindAnalysis(){
     add(0,bars[0],'Intro')
     bars.forEach((t,i)=>add(t,bars[i+1]??ending,String(i+1),true))
     add(ending,length,'Tail')
+    noteAttacks.sort((a,b)=>a.start-b.start)
   }
   source.onchange=draw
   for(const id of ['beats','chords','notes']){

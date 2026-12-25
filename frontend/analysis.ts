@@ -4,6 +4,17 @@ type AnalysisMap=Record<string,{neural?:boolean,tasks:string[],overrides:Overrid
   result:Overrides & {notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string}}>
 let updateMusicSelection=()=>{},drawMusic=()=>{},musicPosition=(_seconds:number)=>{}
 
+// Beat boundaries use source seconds. Keep performed chord times for seeking.
+function measureBeats(start:number,end:number,detected:number[]|undefined,step:number,count:number){
+  if(detected)return [start,...detected.filter(t=>t>start+.001&&t<end-.001)]
+  return Array.from({length:count},(_,i)=>start+i*step).filter(t=>t<end-.00001)
+}
+
+function beatIndex(starts:number[],time:number){
+  const next=starts.findIndex(t=>t>time)
+  return next<0?starts.length-1:Math.max(0,next-1)
+}
+
 function bindAnalysis(){
   const dialog=el('analysisPanel') as HTMLDialogElement
   const source=el('musicSource') as HTMLSelectElement
@@ -62,7 +73,13 @@ function bindAnalysis(){
   }
   drawMusic=()=>{
     const map=session.analysis||{}, entry=map[source.value]
-    const music={meter:'4/4',...entry?.result,...entry?.overrides}
+    const reference=Object.values(map).find(a=>a.reference)
+    const useSong=entry&&!entry.reference&&!entry.result.bpm&&!entry.overrides.bpm&&!!(reference?.overrides.bpm||reference?.result.bpm)
+    const timing=useSong?reference:entry
+    const overrides={...timing?.overrides,...entry?.overrides}
+    const music={...entry?.result,...entry?.overrides,
+      bpm:overrides.bpm??timing?.result.bpm,offset:overrides.offset??timing?.result.offset,
+      beats:timing?.result.beats,downbeats:timing?.result.downbeats,meter:overrides.meter||'4/4'}
     const duration=session.length/session.rate
     const width=el('ticks').clientWidth
     const chords=music.chords||[]
@@ -73,7 +90,7 @@ function bindAnalysis(){
     el('sheetToggle').hidden=!sheetReady
     if(!sheetReady&&!el('sheetPanel').hidden){setSheet(false);draw();return}
     const sheet=!el('sheetPanel').hidden
-    el('beatsToggle').hidden=sheet||!music.bpm
+    el('beatsToggle').hidden=!music.bpm
     el('chordsToggle').hidden=sheet||!chords.length
     el('notesToggle').hidden=sheet||!hasNotes
     const summary=describe(music)
@@ -83,12 +100,13 @@ function bindAnalysis(){
     const [num,den]=music.meter.split('/').map(Number)
     const beat=60/(music.bpm||120)*4/den, bar=num*beat
     const offset=music.offset||0
-    const detected=!!music.downbeats?.length && !entry.overrides.bpm && entry.overrides.offset===undefined && !entry.overrides.meter
+    const detected=!!music.downbeats?.length && !overrides.bpm && overrides.offset===undefined && !overrides.meter
     const length=(session.tracks.find(t=>t.id===source.value)?.frames||session.length)/session.rate
-    const bars=detected?music.downbeats!:Array.from({length:Math.max(0,Math.ceil((length-offset)/bar))},(_,i)=>offset+i*bar)
+    const bars=detected?music.downbeats!.filter(t=>t<length):Array.from({length:Math.max(0,Math.ceil((length-offset)/bar))},(_,i)=>offset+i*bar)
     if(sheet){
       renderSheet(chords,bars,length,detected?Math.min(length,(music.beats?.at(-1)??bars.at(-1)!)+beat):length,
-        detected?'Detected downbeats':music.bpm?'Fixed grid':'Time ranges',!!music.bpm)
+        (useSong?'Song · ':'')+(detected?'Detected downbeats':music.bpm?'Fixed grid':'Time ranges'),
+        !!music.bpm,detected?music.beats:undefined,beat,num)
       musicPosition(time)
       return
     }
@@ -163,7 +181,8 @@ function bindAnalysis(){
     musicPosition(time)
   }
   let currentCell:HTMLElement|null=null
-  let cells:{start:number,end:number,cell:HTMLElement}[]=[]
+  let cells:{start:number,end:number,cell:HTMLElement,starts:number[]}[]=[]
+  let activeBeat:HTMLElement|null=null
   let currentEvent=-1
   function setSheet(open:boolean){
     el('sheetToggle').setAttribute('aria-pressed',String(open))
@@ -185,7 +204,14 @@ function bindAnalysis(){
     draw()
   }
   function highlightMeasure(t:number){
-    const active=cells.find(c=>c.start<=t&&t<c.end)?.cell||null
+    const measure=cells.find(c=>c.start<=t&&t<c.end)
+    const active=measure?.cell||null
+    const beat=measure?.starts.length?measure.cell.querySelector<HTMLElement>('[data-beat="'+beatIndex(measure.starts,t)+'"]'):null
+    if(activeBeat!==beat){
+      activeBeat?.classList.remove('playingBeat')
+      activeBeat=beat
+      activeBeat?.classList.add('playingBeat')
+    }
     if(active!==currentCell){
       currentEvent=-2
       currentCell?.classList.remove('playingBar')
@@ -201,14 +227,14 @@ function bindAnalysis(){
       if(index>=0)active?.querySelectorAll('[data-event="'+index+'"]').forEach(b=>b.classList.add('playingChord'))
     }
   }
-  function renderSheet(events:TimedLabel[],bars:number[],length:number,ending:number,mode:string,numbered:boolean){
+  function renderSheet(events:TimedLabel[],bars:number[],length:number,ending:number,mode:string,numbered:boolean,detected:number[]|undefined,step:number,count:number){
     const container=el('sheetBars')
     container.replaceChildren()
     text('sheetTiming',mode)
     currentCell=null
     currentEvent=-1
     cells=[]
-    const add=(start:number,end:number,label:string)=>{
+    const add=(start:number,end:number,label:string,numberedBar=false)=>{
       if(end<=start)return
       const cell=document.createElement('div')
       cell.className='measure'
@@ -217,6 +243,27 @@ function bindAnalysis(){
       heading.textContent=label+'  ·  '+clock(start,true)
       heading.onclick=()=>seek(start)
       cell.append(heading)
+      const starts=numberedBar&&enabled('beats')?measureBeats(start,end,detected,step,count):[]
+      const columns=starts.map((t,j)=>{
+        const column=document.createElement('div')
+        column.dataset.beat=String(j)
+        const marker=document.createElement('button')
+        marker.className='beatNumber'
+        marker.textContent=String(j+1)
+        marker.title='Beat '+(j+1)+' · '+clock(t,true)
+        marker.setAttribute('aria-label','Measure '+label+', beat '+(j+1))
+        marker.onclick=()=>seek(t)
+        column.append(marker)
+        return column
+      })
+      if(columns.length){
+        const grid=document.createElement('div')
+        grid.className='sheetGrid'
+        grid.style.gridTemplateColumns='repeat('+columns.length+',minmax(0,1fr))'
+        grid.append(...columns)
+        cell.append(grid)
+        if(columns.length>5)cell.classList.add('wideMeasure')
+      }
       events.forEach(([a,b,name],i)=>{
         if(a>=end||b<=start)return
         const button=document.createElement('button')
@@ -225,10 +272,12 @@ function bindAnalysis(){
         button.title=(a<start?'Continues from ':'Starts at ')+clock(a,true)
         button.classList.toggle('continuation',a<start)
         button.onclick=()=>seek(Math.max(a,start))
-        cell.append(button)
+        const slot=columns[beatIndex(starts,Math.max(start,a))]
+        if(slot)slot.append(button)
+        else cell.append(button)
       })
       if(cell.children.length===1)cell.append('—')
-      cells.push({start,end,cell})
+      cells.push({start,end,cell,starts})
       container.append(cell)
     }
     if(!numbered||!bars.length){
@@ -236,7 +285,7 @@ function bindAnalysis(){
       return
     }
     add(0,bars[0],'Intro')
-    bars.forEach((t,i)=>add(t,bars[i+1]??ending,String(i+1)))
+    bars.forEach((t,i)=>add(t,bars[i+1]??ending,String(i+1),true))
     add(ending,length,'Tail')
   }
   source.onchange=draw
@@ -248,7 +297,10 @@ function bindAnalysis(){
     const saved=session.analysis[track.value], settings=saved?.overrides||{}
     const first=!Object.values(session.analysis).some(a=>a.reference)
     input('songReference').checked=saved?.reference??first
-    for(const [task,box] of Object.entries(tasks))box.checked=saved?saved.tasks.includes(task):(task==='notes'?!first:first)
+    const guitar=/guitar/i.test(track.selectedOptions[0]?.text||'')
+    for(const [task,box] of Object.entries(tasks)){
+      box.checked=saved?saved.tasks.includes(task):first?task!=='notes':guitar?task==='harmony':task==='notes'
+    }
     input('manualBpm').value=String(settings.bpm??'')
     input('manualOffset').value=String(settings.offset??'')
     input('manualTuning').value=String(settings.tuning??'')
@@ -257,7 +309,7 @@ function bindAnalysis(){
     engine.value=available?'neural':'classic'
     const result=saved?.result
     text('estimates',result?(saved?.neural?'Neural':'Built-in')+' · '+[describe(result),result.device?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
-    text('analysisStatus','Runs locally on the original audio.')
+    text('analysisStatus','Only this track will be analyzed.')
   }
   track.onchange=populate
   el('analyze').onclick=()=>{
@@ -291,7 +343,7 @@ function bindAnalysis(){
       if(session!==current){text('analysisStatus','Project changed. Reopen Analyze.');return}
       session.analysis=response.data
       updateMusicSelection()
-      source.value=response.data[track.value].reference?track.value:
+      source.value=response.data[track.value].result.chords?.length?track.value:
         session.tracks.find(t=>response.data[t.id]?.reference)?.id||track.value
       const index=session.tracks.findIndex(t=>t.id===track.value)
       revealTrack(index)

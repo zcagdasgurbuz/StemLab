@@ -272,3 +272,15 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .measure button:hover,.measure .playingChord{background:#2a5149;color:#a2fbd8}
 .measure.playingBar{background:#172e2a;border-color:#75d9b0}
 @media(max-width:1050px){#sheetBars{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.sheetGrid{display:grid;margin:3px -3px -2px;border-top:1px solid #354149}
+.sheetGrid>div{min-width:0;text-align:center;padding-bottom:4px;border-left:1px solid #344047}
+.sheetGrid>div:first-child{border-left:none}
+.sheetGrid button{width:100%;padding:0 1px;border-radius:4px;height:auto;min-height:27px;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+.sheetGrid .beatNumber{display:block;font:12px Consolas;color:#9caeba;min-height:23px}
+.sheetGrid>div:first-child .beatNumber{font-weight:bold;color:#c7d5de}
+.sheetGrid .playingBeat{background:#23483f}
+.sheetGrid .playingBeat .beatNumber{background:#82ebc0;color:#0d2921}
+.measure.wideMeasure{grid-column:span 2}
+@media(max-width:1150px){#sheetBars{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:965px){#sheetBars{grid-template-columns:repeat(2,minmax(0,1fr))}}

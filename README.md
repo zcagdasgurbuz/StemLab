@@ -97,6 +97,10 @@ The installer verifies pinned downloads of [Beat This!](https://github.com/CPJKU
 
 Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and enable Tempo and Key, chords & tuning. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. Melody and tuning use the existing estimators. Tuning overrides affect pitch analysis, not ChordNet's trained frequency bins.
 
+To analyze a single instrument, select its track, choose **Analyze**, and check **Key, chords & tuning**. Leave **Use as the song reference** off to keep the current reference. If you leave Tempo off, StemLab borrows timing from the reference while using only the selected track for chords. Enable Tempo to estimate the instrument's own timing.
+
+**Grid** in the chord sheet displays numbered beats. Click a number to seek to the beat or a chord to hear its original onset within the measure. The highlighted column follows playback. With a fixed grid, each column represents a meter subdivision.
+
 **Chord sheet** wraps measures into rows. Click a measure or chord to seek, navigate with Previous chord and Next chord, and toggle Follow to stop automatic scrolling. Dimmed symbols continue from the previous measure. Intro and Tail describe time outside the detected downbeats and final beat. Without tempo, the view uses five-second ranges. Separate tracks retain their own estimates. Changing analysis engines keeps the previous cache entry and updates the displayed analysis when the new run completes.
 
 ## Models

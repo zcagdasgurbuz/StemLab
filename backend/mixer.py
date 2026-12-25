@@ -68,14 +68,18 @@ class Mixer:
         self.peak = 0.
         self.scratch = np.empty((4096, 2), dtype="float32")
 
-    def load(self, tracks, settings):
+    def load(self, tracks, settings, preserve=False):
         routes = routing(tracks, settings)
         with self.lock:
             self.tracks, self.routes = tracks, routes
             self.settings = [dict(s) for s in settings]
             self.length = max((len(t.samples) for t in tracks), default=0)
-            self.frame = self.underruns = 0
-            self.playing = False
+            if preserve:
+                self.frame = min(self.frame, self.length)
+                self.playing = self.playing and self.frame < self.length
+            else:
+                self.frame = self.underruns = 0
+                self.playing = False
             self.peak = 0.
 
     def replace_source(self, index, children):

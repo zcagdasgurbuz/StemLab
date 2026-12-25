@@ -13,6 +13,8 @@ from output import BUFFER_SIZES, DEFAULT_BUFFER, start_output
 import webview
 from mixer import Mixer, RATE, Track
 from storage import Library
+from track_edits import edit_tracks
+from render import render, export
 from model_manager import ModelManager, gpu_memory
 
 
@@ -85,16 +87,23 @@ class Bridge:
                         for k, path in self._sessions().items())
         return dict(projects=projects, trash=self._library.trash())
 
-    def _load(self, key):
+    def _load(self, key, editing=False):
         lib = self._library
         projects = lib.projects()
         if key and key not in {p["id"] for p in projects}:
             raise ValueError("Unknown project")
         rows = lib.tracks(key)
         tracks, settings, offline = [], [], []
+        cached = {}
+        if editing:
+            by_id = dict(zip(self._ids, self._mixer.tracks))
+            cached = {r["digest"]: by_id[r["id"]] for r in rows
+                      if r["id"] in by_id and len(by_id[r["id"]].samples)}
         for r in rows:
             try:
-                track = Track.read(lib.path(r["digest"]), r["name"])
+                old = cached.get(r["digest"])
+                track = Track(r["name"], old.samples, old.peaks) if old else Track.read(
+                    lib.path(r["digest"]), r["name"])
             except (OSError, RuntimeError, ValueError):
                 import numpy as np
                 track = Track(r["name"]+" (offline)", np.empty((0, 2), dtype="float32"), [0])
@@ -111,11 +120,11 @@ class Bridge:
             self._stream.close()
             self._stream = None
             self._mixer = Mixer()
-        self._mixer.load(tracks, settings)
+        self._mixer.load(tracks, settings, preserve=editing)
         self._key, self._ids = key, [r["id"] for r in rows]
         return dict(project=key, **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
                     length=self._mixer.length, rate=RATE, settings=settings,
-                    tracks=[dict(id=k, name=t.name, parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
+                    tracks=[dict(id=k, name=t.name, color=r["color"], kind=r["kind"], parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
                             for k,t,r in zip(self._ids, tracks, rows)])
 
     def startup(self):
@@ -151,6 +160,44 @@ class Bridge:
                     raise ValueError("Create a project first.")
                 self._library.add(self._key, files)
                 return self._load(self._key)
+
+    def _selection(self, key, ids):
+        if not key or key != self._key or not ids or len(set(ids)) != len(ids):
+            raise ValueError("Select tracks in the current project.")
+        indices = [self._ids.index(k) for k in ids]
+        return ([self._mixer.tracks[i] for i in indices],
+                [self._mixer.settings[i] for i in indices])
+
+    def track_edit(self, key, ids, action, name, color, levels):
+        with self._commands:
+            self._idle()
+            tracks, controls = self._selection(key, ids)
+            with tempfile.TemporaryDirectory(dir=self._library.staging) as folder:
+                path = Path(folder) / "merge.wav"
+                if action == "merge":
+                    render(path, tracks, controls, levels=levels)
+                selected = edit_tracks(self._library, key, ids, action, name, color, path, levels)
+            return dict(session=self._load(key, editing=True), selected=selected)
+
+    def export_audio(self, key, ids, mode, fmt, subtype, levels, name):
+        with self._commands:
+            tracks, settings = self._selection(key, self._ids if mode == "mix" else ids)
+            pref = self._library.root / "export-folder.txt"
+            try:
+                last = Path(pref.read_text(encoding="utf8"))
+            except OSError:
+                last = None
+            folders = self._window.create_file_dialog(webview.FileDialog.FOLDER,
+                directory=str(last) if last and last.is_dir() else "")
+            if not folders:
+                return None
+            folder = Path(folders[0])
+            paths = export(folder, tracks, settings, mode, subtype, levels, name, fmt)
+            try:
+                pref.write_text(str(folder), encoding="utf8")
+            except OSError:
+                pass
+            return paths
 
     def reorder(self, key, ids, moved, group):
         with self._commands:

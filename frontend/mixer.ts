@@ -1,11 +1,13 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,legacy?:boolean}
 type Lists = {projects:Project[],trash:Project[]}
-type Session = Lists & { project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
+type Session = Lists & { project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
+  track_edit(key:string,ids:string[],action:string,name:string,color:string|null,levels:boolean):Promise<{session:Session,selected:string|null}>
+  export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string):Promise<string[]|null>
   reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
   split_start(id:string,names:string[]):Promise<void>
   split_cancel():Promise<void>
@@ -86,7 +88,7 @@ function draw(){
     const w=Math.round(c.width*session.tracks[i].frames/session.length)
     const h=c.height=Math.round(c.clientHeight*devicePixelRatio)
     const ctx=c.getContext('2d')!, peaks=session.tracks[i].peaks
-    ctx.fillStyle=colors[i%colors.length]
+    ctx.fillStyle=trackColor(i)
     const max=Math.max(.001,...peaks)
     for(let x=0;x<w;x++){
       const start=Math.floor(x*peaks.length/w), end=Math.ceil((x+1)*peaks.length/w)
@@ -192,19 +194,40 @@ function navigation(data:Session){
   ;(el('buffer') as HTMLSelectElement).value=previousSize
   document.querySelector('main')!.scrollTop=0
 }
-let selectedId='', dragging=-1
+let selectedId='', dragging=-1, anchor=-1
+const selection=new Set<string>()
+function trackColor(i:number){return session.tracks[i].color||colors[i%colors.length]}
 function selectedIndex(){
   return session.tracks.findIndex(t=>t.id===selectedId)
 }
 function updateSelection(){
   const track=session.tracks[selectedIndex()]
-  text('selection',track?.name||'')
+  const multi=selection.size>1
+  text('selection',multi?selection.size+' selected':track?.name||'')
+  el('merge').hidden=!multi
+  el('separate').hidden=multi
+  ;(el('merge') as HTMLButtonElement).disabled=separating
+  ;(el('export') as HTMLButtonElement).disabled=separating||!session.length
   el('selection').title=track?.name||''
   ;(el('separate') as HTMLButtonElement).disabled=!track?.frames||separating
 }
-function selectTrack(index:number){
+function selectTrack(index:number,e?:MouseEvent|KeyboardEvent){
   selectedId=session.tracks[index]?.id||''
-  document.querySelectorAll('.track').forEach((row,i)=>row.classList.toggle('selected',i===index))
+  if(e?.shiftKey&&anchor>=0){
+    selection.clear()
+    for(let j=Math.min(anchor,index);j<=Math.max(anchor,index);j++){
+      if(!(el('rows').children[j] as HTMLElement).hidden)selection.add(session.tracks[j].id)
+    }
+  }else{
+    anchor=index
+    if(!e?.ctrlKey&&!e?.metaKey)selection.clear()
+    if(selection.has(selectedId)&&selection.size>1){
+      selection.delete(selectedId)
+      selectedId=Array.from(selection).at(-1)!
+      anchor=selectedIndex()
+    }else if(selectedId)selection.add(selectedId)
+  }
+  document.querySelectorAll('.track').forEach((row,i)=>row.classList.toggle('selected',selection.has(session.tracks[i].id)))
   updateSelection()
 }
 function resetLevels(index?:number){
@@ -307,7 +330,7 @@ function bindTrack(row:HTMLElement,i:number){
   const context=row.querySelector<HTMLElement>('.context')!
   if(parent>=0){
     row.style.setProperty('--indent',Math.min(5,depths[i]-1)*10+'px')
-    row.style.setProperty('--group-color',colors[parent%colors.length])
+    row.style.setProperty('--group-color',trackColor(parent))
     context.textContent=(parent+1)+' · '+session.tracks[parent].name
   }else context.textContent=track.source?'Source':'Group'
   context.title=context.textContent||''
@@ -319,12 +342,21 @@ function bindTrack(row:HTMLElement,i:number){
     foldRows()
     draw()
   }
-  row.onpointerdown=()=>selectTrack(i)
-  row.onfocusin=()=>selectTrack(i)
-  row.onclick=()=>selectTrack(i)
+  row.onclick=e=>{
+    if(selection.has(track.id)&&selection.size>1&&(e.target as HTMLElement).closest('.controls,.mute,.solo'))return
+    selectTrack(i,e)
+  }
+  row.querySelector('b')!.onkeydown=e=>{
+    if(e.key==='Enter'){e.preventDefault();selectTrack(i,e)}
+  }
   row.oncontextmenu=e=>{
     e.preventDefault()
-    selectTrack(i)
+    if(!selection.has(track.id))selectTrack(i)
+    const multi=selection.size>1
+    for(const id of ['moveUp','moveDown','nest','outdent','resetTrack','duplicate','editTrack','menuSeparate'])el(id).hidden=multi
+    for(const id of ['editTrack','duplicate','menuMerge','menuExport','remove'])(el(id) as HTMLButtonElement).disabled=separating
+    el('menuMerge').hidden=!multi
+    text('remove',multi?'Remove '+selection.size+' tracks…':'Remove from project…')
     const menu=el('trackMenu')
     ;(el('menuSeparate') as HTMLButtonElement).disabled=separating||!track.frames
     const previous=sibling(i,-1)
@@ -336,7 +368,7 @@ function bindTrack(row:HTMLElement,i:number){
     menu.showPopover()
     menu.style.left=Math.max(0,Math.min(e.clientX,innerWidth-menu.offsetWidth-6))+'px'
     menu.style.top=Math.max(0,Math.min(e.clientY,innerHeight-menu.offsetHeight-6))+'px'
-    menu.querySelector<HTMLButtonElement>('button:enabled')?.focus()
+    menu.querySelector<HTMLButtonElement>('button:enabled:not([hidden])')?.focus()
   }
   const handle=row.querySelector<HTMLElement>('.handle')!
   handle.ondragstart=e=>{
@@ -385,7 +417,7 @@ function load(data:Session, current?:Setting[]){
   text('end','/ '+clock(data.length/data.rate))
   data.tracks.forEach((track,i)=>{
     const row=(el('track') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement
-    row.style.setProperty('--color',colors[i%colors.length])
+    row.style.setProperty('--color',trackColor(i))
     bindTrack(row,i)
     row.querySelector('b')!.textContent=track.name
     row.querySelector('b')!.title=track.name
@@ -506,6 +538,7 @@ async function poll(){
 window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
   bindModels()
+  bindActions()
   const buffer=el('buffer') as HTMLSelectElement
   const prefs=el('preferences') as HTMLDialogElement
   const idle=el('idle') as HTMLSelectElement
@@ -591,14 +624,14 @@ window.addEventListener('pywebviewready',()=>{
   el('trackMenu').addEventListener('click',()=>el('trackMenu').hidePopover())
   el('desk').onclick=e=>{
     const lane=(e.target as HTMLElement).closest('.lane')
-    if(!lane||!session?.length)return
+    if(!lane||!session?.length||e.ctrlKey||e.metaKey||e.shiftKey)return
     const r=lane.getBoundingClientRect()
     transport(null,Math.round(session.length*(e.clientX-r.left)/r.width))
   }
   window.onresize=draw
   window.onkeydown=e=>{
     if(document.querySelector("dialog[open]")||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
-    if((e.target as HTMLElement).closest('#trackMenu,#separate'))return
+    if((e.target as HTMLElement).closest('#trackMenu,#separate,#merge,#export'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

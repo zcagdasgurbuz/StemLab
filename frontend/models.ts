@@ -232,7 +232,7 @@ function bindModels(){
     el('sourceCard').hidden=i<0
     if(i>=0){
       const track=session.tracks[i]
-      text('sourceType','Separating · Track '+(i+1)+' · '+(track.parent?'Stem':'Source'))
+      text('sourceType','Separating · Track '+(i+1)+' · '+(track.parent?'Stem':track.kind==='merge'?'Merged track':track.kind==='duplicate'?'Copy':'Source'))
       text('sourceName',track.name)
       text('sourceParent',track.parent?'Separated from '+track.parent:'')
     }

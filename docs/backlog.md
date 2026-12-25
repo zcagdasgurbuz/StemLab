@@ -14,5 +14,5 @@
 
 ## Later workflows
 
-- Separate any track locally with progress and cancellation.
-- Merge selected stems, inspect their history and export lossless audio.
+- Inspect merge and separation history from the track menu.
+- Add undo for track removal.

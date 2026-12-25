@@ -46,6 +46,8 @@ class Library:
                 track_id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL, group_id TEXT,
                 FOREIGN KEY(project_id,track_id) REFERENCES tracks(project_id,id),
                 FOREIGN KEY(project_id,group_id) REFERENCES tracks(project_id,id))""")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS track_colors(
+                track_id TEXT PRIMARY KEY REFERENCES tracks(id), color TEXT NOT NULL)""")
         except Exception:
             self.close()
             raise
@@ -124,13 +126,15 @@ class Library:
 
     def tracks(self, key):
         rows = self.db.execute(
-            """SELECT t.*, parent.name AS parent_name,
+            """SELECT t.*, c.color, op.kind, parent.name AS parent_name,
                 CASE WHEN g.track_id IS NULL THEN parent.id ELSE g.group_id END AS group_id, EXISTS(SELECT 1 FROM operation_tracks o
-                WHERE o.track_id=t.id AND o.direction='in') AS is_source
+                WHERE o.track_id=t.id AND o.direction='in' AND o.role='source') AS is_source
                 FROM tracks t
+                LEFT JOIN track_colors c ON c.track_id=t.id
                 LEFT JOIN track_groups g ON g.track_id=t.id
                 LEFT JOIN operation_tracks result ON result.track_id=t.id AND result.direction='out'
-                LEFT JOIN operation_tracks input ON input.operation_id=result.operation_id
+                LEFT JOIN operations op ON op.id=result.operation_id
+                LEFT JOIN operation_tracks input ON input.operation_id=result.operation_id AND input.role='source'
                     AND input.direction='in' AND input.ordinal=0
                 LEFT JOIN tracks parent ON parent.id=input.track_id
                 WHERE t.project_id=? AND t.removed_at IS NULL ORDER BY t.position""", (key,))
@@ -227,7 +231,7 @@ class Library:
                 order = [r["id"] for r in self.tracks(key)]
                 insert = order.index(rows[0][1]["parent"]) + 1
                 order[insert:insert] = [t["id"] for _, t in rows]
-            pos = self.db.execute("SELECT coalesce(max(position),-1)+1 FROM tracks WHERE project_id=?",
+            pos = self.db.execute("SELECT coalesce(max(position),-1)+1 FROM tracks WHERE project_id=? AND removed_at IS NULL",
                                   (key,)).fetchone()[0]
             groups = {}
             for asset, t in staged:

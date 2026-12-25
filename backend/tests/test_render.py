@@ -1,0 +1,84 @@
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+import soundfile as sf
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from mixer import RATE, Track
+from render import export, filename
+from storage import Library
+from track_edits import edit_tracks
+
+
+class ExportTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.track = Track("Input", np.zeros((RATE, 2), dtype="float32"), [])
+        self.controls = dict(gain=0, pan=0, mute=True, solo=False)
+
+    def test_mp3_bitrates_and_decoding(self):
+        for kbps, index in [(128, 9), (192, 11), (256, 13), (320, 14)]:
+            path, = export(self.root, [self.track], [self.controls], "individual",
+                           str(kbps), True, "", "MP3")
+            header = Path(path).read_bytes()[:4]
+            self.assertEqual(header[0], 255)
+            self.assertEqual(header[2] >> 4, index)
+            audio, rate = sf.read(path)
+            self.assertEqual((audio.shape, rate), ((RATE, 2), RATE))
+
+    def test_lossless_formats_and_safe_names(self):
+        self.assertEqual(filename("../NUL"), "_NUL")
+        self.track.samples[0] = [.125, -.25]
+        for fmt, subtype in [("FLAC", "PCM_16"), ("FLAC", "PCM_24"), ("WAV", "FLOAT"),
+                             ("WAV", "PCM_16"), ("WAV", "PCM_24")]:
+            files = export(self.root, [self.track]*2, [self.controls]*2,
+                           "individual", subtype, False, "", fmt)
+            self.assertNotEqual(files[0], files[1])
+            for path in files:
+                self.assertEqual(sf.info(path).subtype, subtype)
+                np.testing.assert_array_equal(sf.read(path)[0], self.track.samples)
+        self.assertEqual(len(list(self.root.iterdir())), 10)
+
+    def test_mix_respects_solo_and_selection_ignores_mutes(self):
+        self.track.samples[0] = [.25, .25]
+        settings = [dict(self.controls, mute=False, solo=True, pan=1),
+                    dict(self.controls, mute=False), self.controls]
+        for mode, levels, expected in [("mix", False, [0, .25]),
+                                       ("combined", True, [.5, .75]),
+                                       ("combined", False, [.75, .75])]:
+            path, = export(self.root, [self.track]*3, settings, mode, "FLOAT", levels, mode)
+            np.testing.assert_array_equal(sf.read(path)[0][0], expected)
+
+    def test_overload_leaves_no_partial_files(self):
+        self.track.samples[-1] = [.75, -.75]
+        with self.assertRaisesRegex(ValueError, "Peak"):
+            export(self.root, [self.track]*2, [self.controls]*2, "combined", "PCM_24", True, "Sum")
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_edit_copy_merge_remove_and_reopen(self):
+        audio = self.root / "audio.wav"
+        sf.write(audio, self.track.samples, RATE)
+        lib = Library(self.root / "lib")
+        self.addCleanup(lib.close)
+        key = lib.create("Test")
+        lib.add(key, [audio])
+        source = lib.tracks(key)[0]["id"]
+        edit_tracks(lib, key, [source], "edit", "A", "#123456")
+        copy = edit_tracks(lib, key, [source], "duplicate")
+        self.assertEqual(lib.db.execute("SELECT count(*) FROM assets").fetchone()[0], 1)
+        merged = edit_tracks(lib, key, [source, copy], "merge", "Pair", audio=audio)
+        self.assertEqual([r["group_id"] for r in lib.tracks(key)], [None]*3)
+        self.assertEqual(lib.db.execute("SELECT count(*) FROM operation_tracks WHERE direction='in' "
+                                        "AND operation_id=(SELECT id FROM operations WHERE kind='merge')").fetchone()[0], 2)
+        edit_tracks(lib, key, [copy], "remove")
+        lib.reorder(key, [merged, source])
+        lib.close()
+        lib = Library(self.root / "lib")
+        self.addCleanup(lib.close)
+        self.assertEqual([(r["name"], r["color"]) for r in lib.tracks(key)],
+                         [("Pair", None), ("A", "#123456")])

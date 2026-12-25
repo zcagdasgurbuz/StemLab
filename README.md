@@ -24,6 +24,20 @@ Close project saves edits, releases playback and returns to the project screen. 
 
 **Add track** copies selected files to the local library. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix returns gain to 0 dB and pan to center, keeping mute and solo choices. Right-click a track to reset just that track. Drag the grip next to its number or use Move up and Move down in the menu. Track order saves with the project.
 
+### Edit, merge and export
+
+Ctrl-click to select individual tracks or Shift-click for a range of visible tracks. Right-click to rename a track, choose its color, duplicate it, or remove the selection. Duplicates share the original audio. Removal keeps unselected children and stored files, but has no undo.
+
+Choose **Merge** with two or more tracks selected. StemLab renders a muted 32-bit float WAV track, leaving the original tracks unchanged. Select **Apply track gain and pan** to bake in those controls. A merged track can be separated again.
+
+**Export** opens the Windows folder picker after choosing one of three modes.
+
+- One file per selected track uses the track names.
+- Selected tracks together writes a single sum. Both selection modes ignore mute and solo, and optionally apply gain and pan.
+- Current audible mix follows gain, pan, mute and solo and clips at full scale like playback.
+
+All exports are stereo at 44.1 kHz. Choose WAV (16-bit or 24-bit PCM, 32-bit float), FLAC (16-bit or 24-bit), or MP3 (128, 192, 256 or 320 kbps CBR). Selected audio above full scale needs lower levels or float WAV. The last folder is remembered and filename collisions get numbered suffixes.
+
 ### Track groups
 
 Each separation puts new tracks directly under its source. Older projects group existing stems by their recorded source when opened. The small label above a nested track names its current group. Click the count to collapse or expand that branch. Hidden tracks keep playing.
@@ -57,6 +71,6 @@ The benchmark mixes independent six-second copies of a local recording for four 
 
 ## Scope
 
-Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. The app does not yet prune unused assets, relink missing files, merge or export. The experimental ONNX engine and API in App are separate from the desktop process.
+Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. The app does not yet prune unused assets or relink missing files. The experimental ONNX engine and API in App are separate from the desktop process.
 
 Keep recordings, models, exported audio, local projects and caches outside version control.

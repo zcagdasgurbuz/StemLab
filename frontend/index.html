@@ -144,11 +144,13 @@
   <div id="meter"><div></div></div>
   <span class="space"></span>
   <small id="selection"></small>
+  <button id="merge" hidden>Merge</button>
   <button id="separate" disabled>Separate</button>
+  <button id="export" title="Export a mix or selection. Ctrl-click tracks to select more than one.">Export</button>
 </section>
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
 <div id="desk">
-  <div class="row ruler"><div class="label">TRACKS <span id="count"></span><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
+  <div class="row ruler"><div class="label" title="Ctrl-click tracks to select several or Shift-click a range">TRACKS <span id="count"></span><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
   <div id="rows"></div>
   <div id="empty">Loading local session…</div>
   <div id="cursor"><div></div></div>
@@ -160,6 +162,10 @@
 </footer>
 </main>
 <div id="trackMenu" popover="auto" aria-label="Track actions">
+ <button id="editTrack">Rename &amp; color…</button>
+ <button id="duplicate">Duplicate</button>
+ <button id="menuMerge">Merge selected…</button>
+ <button id="menuExport">Export…</button>
  <button id="menuSeparate">Separate…</button>
  <button id="resetTrack">Reset gain and pan</button>
  <hr>
@@ -167,7 +173,30 @@
  <button id="moveDown">Move down</button>
  <button id="nest">Nest under previous</button>
  <button id="outdent">Move out one level</button>
+ <hr><button id="remove">Remove from project…</button>
 </div>
+<dialog id="actions">
+ <form id="actionForm">
+  <strong id="actionTitle"></strong>
+  <p id="actionList"></p>
+  <label id="modeField">Export<select id="mode">
+    <option value="individual">One file per selected track</option>
+    <option value="combined">Selected tracks together</option>
+    <option value="mix">Current audible mix</option>
+  </select></label>
+  <label id="titleField">Name<input id="trackName" maxlength="100" autocomplete="off"></label>
+  <div id="colorField" class="line"><label>Track color <input type="color" id="color"></label>
+    <label><input id="autoColor" type="checkbox"> Automatic</label></div>
+  <div class="line" id="fileFields">
+    <label>Format<select id="format"><option>WAV</option><option>FLAC</option><option>MP3</option></select></label>
+    <label><span id="qualityLabel">Bit depth</span><select id="quality"></select></label>
+  </div>
+  <label id="levelField"><input type="checkbox" id="levels" checked> Apply track gain and pan</label>
+  <p id="actionHint"></p>
+  <small id="actionError" role="alert"></small>
+  <div class="line"><span class="space"></span><button id="actionCancel" type="button">Cancel</button><button id="applyAction">Apply</button></div>
+ </form>
+</dialog>
 <template id="track">
  <div class="row track">
   <div class="strip">

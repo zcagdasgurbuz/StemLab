@@ -59,3 +59,13 @@ test('notation keeps simultaneous pitches and sustains with distinct slots',()=>
   assert.equal(notes[0].end,16)
   assert.equal(score.tempo,120)
 })
+
+test('automatic timing covers the audio tail and uses harmonica playback when selected',()=>{
+  const timing=scoreTiming({overrides:{},result:{bpm:120,downbeats:[1,3,5],beats:[1,1.5,2,2.5,3,3.5,4,4.5,5]}})
+  const input={instrument:'harmonica',name:'Other',notes:[[3,3.5,'G4']]}
+  const {score}=buildScore([input],timing,9)
+  assert.equal(score.barTimes.join(),'1,3,5,7,9')
+  assert.equal(score.parts[0].program,22)
+  assert.equal(score.parts[0].notes[0].tick,16)
+  assert.equal(buildScore([input],scoreTiming({overrides:{bpm:110},result:{}}),9).score.barTimes,undefined)
+})

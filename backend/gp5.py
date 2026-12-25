@@ -1,6 +1,7 @@
 """Serialize and verify one or more parts on a common sixteenth-note grid."""
 from collections import defaultdict
 from io import BytesIO
+from math import isfinite
 from pathlib import Path
 import sys
 import tempfile
@@ -35,11 +36,61 @@ def _events(score):
     return events, max(until)
 
 
-def _write_part(m, track, events, size):
+def _timeline(score, end, size):
+    """Return leading rest lengths, measure count and tempo changes by bar."""
+    bpm = _integer(score["tempo"], 20, 400)
+    count = (end + size - 1) // size
+    times = score.get("barTimes")
+    if not times:
+        return [], count, {}
+    if (len(times) > 100001 or any(type(t) not in (int, float) or not isfinite(t)
+                                  or not 0 <= t <= 86400 for t in times)
+            or any(b <= a for a, b in zip(times, times[1:]))):
+        raise ValueError("Invalid measure timing.")
+    times = list(times)
+    while len(times) <= count:
+        times.append(times[-1] + size * 15 / bpm)
+    count = len(times) - 1
+    # Keep silence before the first detected downbeat. A fractional measure
+    # gives the pickup its own meter instead of speeding up a whole bar.
+    lead = round(times[0] * bpm / 15)
+    full, remainder = divmod(lead, size)
+    prefix = [size] * full + ([remainder] if remainder else [])
+    changes = {}
+    elapsed = 0.
+    if lead:
+        initial = min(400, max(20, round(lead * 15 / times[0])))
+        if initial != bpm:
+            changes[0] = initial
+        elapsed = lead * 15 / initial
+
+    # Use short runs of constant tempo to reject detector jitter. Carry the
+    # integer BPM rounding error forward instead of accumulating song drift.
+    i = 0
+    previous = changes.get(0, bpm)
+    while i < count:
+        for j in range(min(i+8, count), i, -1):
+            span = times[j] - elapsed
+            rate = round(15 * size * (j-i) / span) if span > 0 else bpm
+            rate = min(400, max(20, rate))
+            period = 15 * size / rate
+            if (abs(elapsed + (j-i)*period - times[j]) <= (.015 if j == count else .045)
+                    and all(abs(elapsed + (k-i)*period - times[k]) <= .045 for k in range(i+1, j))):
+                break
+        if rate != previous:
+            changes[len(prefix)+i] = rate
+        previous = rate
+        elapsed += (j-i)*period
+        i = j
+    return prefix, count, changes
+
+
+def _write_part(m, track, events, normal_size, prefix, changes_by_bar):
     active = {}
     expected = []
+    base = -sum(prefix)
     for i, measure in enumerate(track.measures):
-        base = i * size
+        size = prefix[i] if i < len(prefix) else normal_size
         voice = measure.voices[0]
         t = base
         while t < base + size:
@@ -51,14 +102,18 @@ def _write_part(m, track, events, size):
                     active[string] = fret
             stop = next((i for i in range(t+1, base+size) if i in events), base+size)
             length = next(k for k in (16, 8, 4, 2, 1) if k <= stop-t and (t-base) % k == 0)
-            beat = m.Beat(voice, duration=m.Duration(value=16//length), start=960+t*240,
+            beat = m.Beat(voice, duration=m.Duration(value=16//length), start=measure.header.start+(t-base)*240,
                           status=m.BeatStatus.normal if active else m.BeatStatus.rest)
+            if track.number == 1 and t == base and i in changes_by_bar:
+                beat.effect.mixTableChange = m.MixTableChange(
+                    tempo=m.MixTableItem(changes_by_bar[i]), hideTempo=True)
             for string, fret in sorted(active.items()):
                 kind = m.NoteType.normal if string in changes else m.NoteType.tie
                 beat.notes.append(m.Note(beat, string=string, value=fret, type=kind))
             voice.beats.append(beat)
             expected.append(_signature(beat))
             t += length
+        base += size
     return expected
 
 
@@ -102,13 +157,19 @@ def encode(score):
     m = gp.models
     song = m.Song(tempo=_integer(score["tempo"], 20, 400))
     song.tracks.clear()
-    for base in range(0, end, size):
-        if base:
+    prefix, count, changes = _timeline(score, end, size)
+    pos = 960
+    for i, length in enumerate(prefix + [size] * count):
+        if i:
             song.newMeasure()
         header = song.measureHeaders[-1]
-        header.number = base // size + 1
-        header.start = 960 + base * 240
-        header.timeSignature = m.TimeSignature(num, m.Duration(value=den))
+        header.number = i + 1
+        header.start = pos
+        pos += length * 240
+        n, d = (num, den) if length == size else (length, 16)
+        while d > den and n % 2 == 0:
+            n, d = n // 2, d // 2
+        header.timeSignature = m.TimeSignature(n, m.Duration(value=d))
 
     channels = iter(i for i in range(64) if i % 16 != 9)
     percussion = iter(range(9, 64, 16))
@@ -132,7 +193,7 @@ def encode(score):
         track.strings = [m.GuitarString(i, pitch) for i, pitch in enumerate(part["tuning"], 1)]
         if not track.settings.tablature:
             track.fretCount = 99
-        expected.append(_write_part(m, track, events, size))
+        expected.append(_write_part(m, track, events, size, prefix, changes))
 
     buf = BytesIO()
     gp.write(song, buf, version=(5, 1, 0))
@@ -140,8 +201,9 @@ def encode(score):
     parsed = gp.parse(buf)
     if (parsed.tempo != song.tempo or len(parsed.tracks) != len(parts)
             or len(parsed.measureHeaders) != len(song.measureHeaders)
-            or any((h.timeSignature.numerator, h.timeSignature.denominator.value) != (num, den)
-                   for h in parsed.measureHeaders)):
+            or any((a.timeSignature.numerator, a.timeSignature.denominator.value) !=
+                   (b.timeSignature.numerator, b.timeSignature.denominator.value)
+                   for a, b in zip(parsed.measureHeaders, song.measureHeaders))):
         raise ValueError("GP5 score verification failed. No file was saved.")
     for original, part, beats in zip(song.tracks, parsed.tracks, expected):
         if (_read_part(m, part) != beats or part.offset != original.offset
@@ -156,7 +218,8 @@ def encode(score):
 
 
 def _signature(beat):
-    return (beat.start, beat.duration.time, beat.status,
+    change = beat.effect.mixTableChange
+    return (beat.start, beat.duration.time, beat.status, change.tempo.value if change and change.tempo else None,
             [(n.string, n.value, n.type) for n in beat.notes])
 
 

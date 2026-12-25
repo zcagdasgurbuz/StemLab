@@ -14,6 +14,7 @@ import analysis
 import transcription
 import specialists
 from neural_analysis import beat_map, chord_key, segments
+from rhythm import regularize
 from music_features import RATE, analyze, fit_tempo, classify
 from storage import Library
 from storage_usage import trash_plan, purge_trash
@@ -92,6 +93,20 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(result["beats"], beats)
         self.assertEqual(result["downbeats"], [0.09, 2.1])
         self.assertNotIn("bpm", beat_map([], [], 3))
+
+    def test_extra_downbeats_and_skipped_beats_do_not_stretch_bars(self):
+        beats = [0, 1, 2, 3, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8]
+        raw = dict(beats=beats, downbeats=[0, 1, 2, 3, 4, 5, 7, 8], bpm=120)
+        result = regularize(raw)
+        self.assertEqual(result["downbeats"], [0, 2, 4, 6, 8])
+        self.assertEqual(result["beats"], [i/2 for i in range(17)])
+        self.assertEqual(len(raw["downbeats"]), 8)
+        self.assertEqual(len(beats), 13)
+
+    def test_valid_four_beat_tempo_change_is_unchanged(self):
+        raw = dict(beats=[0, .5, 1, 1.5, 2, 2.75, 3.5, 4.25, 5],
+                   downbeats=[0, 2, 5], bpm=96)
+        self.assertIs(regularize(raw), raw)
 
     def test_chord_events_keep_gaps_and_end_at_audio_boundary(self):
         events = segments(np.array([0, 0, 1, 2, 2]), {0:"D:min7", 1:"N", 2:"C:maj7"}, .4)

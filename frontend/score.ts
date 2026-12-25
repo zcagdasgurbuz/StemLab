@@ -1,7 +1,7 @@
 // Source labels are model outputs. Programs are zero-based General MIDI numbers.
 const scorePrograms:Record<string,number>={
   acoustic_guitar:25,clean_electric_guitar:27,distorted_electric_guitar:30,electric_bass:33,acoustic_bass:32,
-  voice:53,drums:0,acoustic_piano:0,electric_piano:4,violin:40,viola:41,cello:42,contrabass:43,
+  voice:53,harmonica:22,drums:0,acoustic_piano:0,electric_piano:4,violin:40,viola:41,cello:42,contrabass:43,
   string_ensemble:48,synth_strings:50,orchestral_harp:46,chromatic_percussion:12,organ:19,timpani:47,
   orchestra_hit:55,trumpet:56,trombone:57,tuba:58,french_horn:60,brass_section:61,soprano_and_alto_sax:65,
   tenor_sax:66,baritone_sax:67,oboe:68,english_horn:69,bassoon:70,clarinet:71,flutes:73,synth_lead:80,synth_pad:88
@@ -11,13 +11,14 @@ function scoreKind(id:string){
   return id.endsWith('_guitar')?'guitar':id.endsWith('_bass')?'bass':id==='drums'?'drums':'staff'
 }
 function guessInstrument(name:string,tag?:string){
+  if(/harmonica/i.test(name)&&(!tag||tag==='auto'))return 'harmonica'
   if(tag&&Object.hasOwn(scorePrograms,tag))return tag
   const hints: [RegExp,string][]=[[/vocal|voice/i,'voice'],[/drum|percussion/i,'drums'],[/bass/i,'electric_bass'],
     [/piano|keys/i,'acoustic_piano'],[/strings/i,'string_ensemble'],[/electric|lead/i,'clean_electric_guitar']]
   return hints.find(([pattern])=>pattern.test(name))?.[1]||'acoustic_guitar'
 }
 type ScoreInput={name:string,instrument:string,notes:TimedLabel[],tuning:number[],capo:number}
-type MultiScore={tempo:number,num:number,den:number,parts:{
+type MultiScore={barTimes?:number[],tempo:number,num:number,den:number,parts:{
   name:string,kind:string,program:number,capo:number,tuning:number[],notes:PickedNote[]
 }[]}
 
@@ -49,11 +50,11 @@ function staffNotes(groups:Map<number,PickedNote[]>,drums:boolean){
   return {notes,tuning}
 }
 
-function buildScore(inputs:ScoreInput[],timing:ReturnType<typeof scoreTiming>){
+function buildScore(inputs:ScoreInput[],timing:ReturnType<typeof scoreTiming>,duration=0){
   const {bpm,num,den,bars,beats}=timing
-  const {tick}=scoreGrid(inputs.flatMap(p=>p.notes),bars,bpm,num,den,beats)
+  const {tick,barTimes}=scoreGrid(inputs.flatMap(p=>p.notes),bars,bpm,num,den,beats,duration)
   let omitted=0
-  const score:MultiScore={tempo:Math.round(bpm),num,den,parts:[]}
+  const score:MultiScore={barTimes,tempo:Math.round(bpm),num,den,parts:[]}
   for(const part of inputs){
     const {name,instrument,capo}=part,kind=scoreKind(instrument)
     const groups=scoreGroups(part.notes.slice().sort((a,b)=>a[0]-b[0]),tick)
@@ -105,7 +106,7 @@ function bindScoreExport(){
     const tracks=syncGroups.reduce((sum,sync)=>sum+sync(),0)
     text('scoreStatus',tracks+(tracks===1?' track':' tracks')+' selected | '+count+(count===1?' GP5 part':' GP5 parts'))
     const t=scoreTiming(map[clock.value])
-    text('scoreGridInfo',Math.round(t.bpm)+' BPM'+(t.fallback?' (default)':'')+' | '+t.num+'/'+t.den+' | Fixed tempo, 1/16 grid')
+    text('scoreGridInfo',Math.round(t.bpm)+' BPM'+(t.fallback?' (default)':'')+' | '+t.num+'/'+t.den+(t.beats?' | Follow timing':' | Fixed tempo')+' | 1/16 grid')
   }
   all.onchange=()=>{for(const row of rows)row.checkbox.checked=all.checked;refresh()}
   clock.onchange=refresh
@@ -217,7 +218,7 @@ function bindScoreExport(){
     try{
       await new Promise(resolve=>setTimeout(resolve,30))
       const inputs=rows.filter(r=>r.checkbox.checked).map(r=>r.read())
-      const {score,omitted}=buildScore(inputs,scoreTiming(map[clock.value]))
+      const {score,omitted}=buildScore(inputs,scoreTiming(map[clock.value]),session.length/session.rate)
       const path=await api.export_tab(score)
       text('scoreStatus',path?'Saved '+score.parts.length+' parts to '+path+(omitted?' | '+omitted+' notes merged or unplayable':''):'Export cancelled')
     }catch(e){text('scoreStatus',e instanceof Error?e.message:String(e))}

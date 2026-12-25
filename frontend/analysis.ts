@@ -7,7 +7,7 @@ function noteName(n:TimedLabel){
   return n[3]==='drums'?drumNames[n[4]!]||'Hit '+n[4]:n[2]
 }
 type AnalysisMap=Record<string,{neural?:boolean,instrument?:string,variant?:string,tasks:string[],overrides:Overrides,reference:boolean,independent?:boolean,
-  result:Overrides & {notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string,noteDevice?:string}}>
+  result:Overrides & {repaired?:boolean,notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string,noteDevice?:string}}>
 let updateMusicSelection=()=>{},drawMusic=()=>{},musicPosition=(_seconds:number)=>{}
 
 // Beat boundaries use source seconds. Keep performed chord times for seeking.
@@ -28,7 +28,7 @@ function trackMusic(map:AnalysisMap,id:string){
   const timing=map[timingId], overrides=timing?.overrides||{}
   const music={...entry?.result,...entry?.overrides,
     bpm:overrides.bpm??timing?.result.bpm,offset:overrides.offset??timing?.result.offset,
-    beats:timing?.result.beats,downbeats:timing?.result.downbeats,meter:overrides.meter||'4/4'}
+    repaired:timing?.result.repaired,beats:timing?.result.beats,downbeats:timing?.result.downbeats,meter:overrides.meter||'4/4'}
   return {music,overrides,timingId,useSong:timingId!==id}
 }
 
@@ -246,12 +246,12 @@ function bindAnalysis(){
       if(tab){
         text('sheetTitle','Guitar tab')
         el('beatsToggle').hidden=el('notesToggle').hidden=el('nextChord').hidden=el('prevChord').hidden=chordMode.hidden=true
-        const plan=arrangeTab(notes,bars,music.bpm||120,num,den,tunings[tuning.value],Number(capo.value),detected?music.beats:undefined)
+        const plan=arrangeTab(notes,bars,music.bpm||120,num,den,tunings[tuning.value],Number(capo.value),detected?music.beats||[]:undefined,length)
         tabScore=plan.score
         saveTab.disabled=saving||!tabScore.notes.length
         text('sheetTiming','1/16 grid | '+tabScore.tempo+' BPM'+(!music.bpm?' (default)':'')+' | '+music.meter)
         text('tabInfo',tabScore.notes.length+' notes'+(plan.omitted?' | '+plan.omitted+' merged or unplayable':'')+
-          (detected?' | Fixed tempo export':''))
+          (detected?' | Follows recording':''))
         const view=renderTab(plan,seek)
         cells=view.cells
         noteAttacks=view.attacks
@@ -261,7 +261,7 @@ function bindAnalysis(){
         return
       }
       renderSheet(chords,enabled('notes')||!chords.length?notes:[],bars,length,ending,
-        (useSong?'Song · ':'')+(detected?'Detected downbeats':music.bpm?'Fixed grid':'Time ranges'),
+        (useSong?'Song · ':'')+(detected?music.repaired?'Repaired beat grid':'Detected downbeats':music.bpm?'Fixed grid':'Time ranges'),
         !!music.bpm,detected?music.beats:undefined,beat,num)
       musicPosition(time)
       return

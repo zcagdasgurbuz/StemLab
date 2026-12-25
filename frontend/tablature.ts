@@ -5,7 +5,7 @@ const tunings:Record<string,number[]>={
   DADGAD:[62,57,55,50,45,38]
 }
 type PickedNote={tick:number,end:number,time:number,release:number,midi:number,string:number,fret:number}
-type TabScore={tempo:number,num:number,den:number,capo:number,tuning:number[],notes:PickedNote[]}
+type TabScore={barTimes?:number[],tempo:number,num:number,den:number,capo:number,tuning:number[],notes:PickedNote[]}
 type PathStep={cost:number,position:number,last:number,held:PickedNote[],picks:PickedNote[],prev?:PathStep}
 
 function tabPitch(n:TimedLabel){
@@ -61,13 +61,25 @@ function finger(groups:Map<number,PickedNote[]>,tuning:number[],capo:number){
   return notes
 }
 
-function scoreGrid(input:TimedLabel[],bars:number[],bpm:number,num:number,den:number,beats?:number[]){
+function scoreGrid(input:TimedLabel[],bars:number[],bpm:number,num:number,den:number,beats?:number[],duration=0){
   const first=input.reduce((start,n)=>Math.min(start,n[0]),Infinity)
   const step=60/bpm*4/den,bar=step*num,size=num*16/den
   const starts=beats&&bars.length?[...bars]:[bars[0]??0]
   while(starts[0]-first>7.5/bpm)starts.unshift(starts[0]-bar)
+  if(beats&&duration>0&&starts[0]<0){
+    // Redistribute the pre-roll over whole bars rather than create a tiny first bar.
+    const anchor=bars[0],extra=starts.length-bars.length
+    const count=Math.max(1,Math.round(anchor/bar))
+    starts.splice(0,extra,...Array.from({length:count},(_,i)=>i*anchor/count))
+  }
   const last=input.reduce((end,n)=>Math.max(end,n[1]),0)
-  while(starts.at(-1)!<last)starts.push(starts.at(-1)!+bar)
+  const finish=Math.max(duration,last)
+  if(beats&&duration>0){
+    // Fit the unmarked tail to whole measures, ending on the audio boundary.
+    while(starts.length>1&&starts.at(-1)!>finish-.5*bar)starts.pop()
+    const from=starts.at(-1)!,count=Math.max(1,Math.round((finish-from)/bar))
+    if(finish>from)for(let i=1;i<=count;i++)starts.push(from+(finish-from)*i/count)
+  }else while(starts.at(-1)!<last)starts.push(starts.at(-1)!+bar)
   const grid:number[]=[]
   let j=0
   for(let i=0;i<starts.length;i++){
@@ -91,7 +103,9 @@ function scoreGrid(input:TimedLabel[],bars:number[],bpm:number,num:number,den:nu
     }
     return lo&&t-grid[lo-1]<grid[lo]-t?lo-1:lo
   }
-  return {grid,tick,size}
+  const barTimes=beats?starts.slice():undefined
+  if(barTimes&&barTimes[0]<0)barTimes[0]=0
+  return {grid,tick,size,barTimes}
 }
 
 function scoreGroups(pitched:TimedLabel[],tick:(t:number)=>number){
@@ -107,12 +121,12 @@ function scoreGroups(pitched:TimedLabel[],tick:(t:number)=>number){
   return groups
 }
 
-function arrangeTab(input:TimedLabel[],bars:number[],bpm:number,num:number,den:number,tuning:number[],capo:number,beats?:number[]){
+function arrangeTab(input:TimedLabel[],bars:number[],bpm:number,num:number,den:number,tuning:number[],capo:number,beats?:number[],duration=0){
   const pitched=input.filter(n=>n[3]!=='drums').sort((a,b)=>a[0]-b[0])
-  const {grid,tick,size}=scoreGrid(pitched,bars,bpm,num,den,beats)
+  const {grid,tick,size,barTimes}=scoreGrid(pitched,bars,bpm,num,den,beats,duration)
   const groups=scoreGroups(pitched,tick)
   const notes=finger(groups,tuning,capo)
-  const score:TabScore={notes,tuning,capo,num,den,tempo:Math.round(bpm)}
+  const score:TabScore={notes,tuning,capo,num,den,tempo:Math.round(bpm),barTimes}
   const count=Math.ceil(notes.reduce((end,n)=>Math.max(end,n.end),0)/size)
   return {score,grid,count,size,omitted:pitched.length-notes.length}
 }

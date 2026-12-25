@@ -9,6 +9,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analysis_models
 import transcription
+from rhythm import regularize
 
 VERSION = 1
 TASKS = {"tempo", "harmony", "notes"}
@@ -59,6 +60,8 @@ def view(db, key):
                              overrides=json.loads(overrides), reference=False,
                              independent=mode == "independent", result=json.loads(result))
             entry = data[tid]
+            if not {"bpm", "offset", "meter"}.intersection(entry["overrides"]):
+                entry["result"] = regularize(entry["result"])
             if entry["independent"] or not (entry["overrides"].get("bpm") or entry["result"].get("bpm")):
                 continue
             # Legacy references were also display selections. Prefer the original

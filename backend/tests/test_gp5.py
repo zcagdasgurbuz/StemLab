@@ -63,6 +63,25 @@ class ExportTests(unittest.TestCase):
             self.assertTrue(all(not b.notes for b in part.measures[0].voices[0].beats))
             self.assertTrue(all(not b.notes for b in part.measures[3].voices[0].beats))
 
+    def test_performance_timing_adds_pickup_and_preserves_trailing_rest(self):
+        from io import BytesIO
+        score = dict(fixture(), num=4, den=4, barTimes=[1.25, 3.25, 5.25, 8.25, 11.25])
+        data = gp5.encode(score)
+        import guitarpro as gp
+        song = gp.parse(BytesIO(data))
+        bars = song.tracks[0].measures
+        self.assertEqual(len(bars), 5)
+        self.assertEqual(bars[0].header.timeSignature.numerator, 5)
+        self.assertEqual(bars[0].header.timeSignature.denominator.value, 8)
+        self.assertFalse(any(b.notes for b in bars[-1].voices[0].beats))
+        seconds, tempo = 0, song.tempo
+        for bar, expected in zip(bars, score["barTimes"]):
+            for beat in bar.voices[0].beats:
+                if beat.effect.mixTableChange:
+                    tempo = beat.effect.mixTableChange.tempo.value
+                seconds += beat.duration.time / 960 * 60 / tempo
+            self.assertAlmostEqual(seconds, expected)
+
     def test_invalid_overlap_preserves_destination(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "part.gp5"

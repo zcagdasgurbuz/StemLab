@@ -1,6 +1,6 @@
 # 002 · Project storage
 
-Proposed for review · 2026-12-24
+Core implemented, with archive, cleanup and relink controls deferred · 2026-12-24
 
 ## User experience
 

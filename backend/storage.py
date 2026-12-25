@@ -1,0 +1,167 @@
+"""One local writer. Publish files before committing the references to them."""
+import hashlib
+import json
+import os
+import re
+import sqlite3
+from pathlib import Path
+from time import time_ns
+from uuid import uuid4
+
+import soundfile as sf
+
+
+def uid():
+    return uuid4().hex
+
+
+class Library:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.staging = self.root / "staging"
+        self.staging.mkdir(parents=True, exist_ok=True)
+        self.guard = (self.root / "writer.lock").open("a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                self.guard.seek(0)
+                msvcrt.locking(self.guard.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            self.guard.close()
+            raise RuntimeError("This StemLab library is already open.") from exc
+        try:
+            self.db = sqlite3.connect(self.root / "stemlab.db", check_same_thread=False)
+            self.db.row_factory = sqlite3.Row
+            self.db.execute("PRAGMA foreign_keys=ON")
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0:
+                self.db.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf8"))
+            elif version != 1:
+                raise RuntimeError("This library needs a newer version of StemLab.")
+        except Exception:
+            self.close()
+            raise
+
+    def close(self):
+        if hasattr(self, "db"):
+            self.db.close()
+        self.guard.close()
+
+    def path(self, digest):
+        if not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError("Invalid audio identifier")
+        return self.root / "objects" / digest[:2] / digest
+
+    def _publish(self, source):
+        tmp = self.staging / uid()
+        sha = hashlib.sha256()
+        try:
+            with tmp.open("xb") as dest, Path(source).open("rb") as src:
+                while chunk := src.read(1024 * 1024):
+                    sha.update(chunk)
+                    dest.write(chunk)
+                dest.flush()
+                os.fsync(dest.fileno())
+            info = sf.info(tmp)
+            if info.channels not in (1, 2) or info.frames <= 0:
+                raise ValueError("Choose nonempty mono or stereo audio.")
+            digest = sha.hexdigest()
+            obj = self.path(digest)
+            obj.parent.mkdir(exist_ok=True, parents=True)
+            if obj.exists():
+                with obj.open("rb") as f:
+                    if hashlib.file_digest(f, "sha256").hexdigest() != digest:
+                        raise ValueError("Stored audio failed verification. Import stopped.")
+            elif os.name == "nt":
+                # Windows rename fails if the destination already exists.
+                tmp.rename(obj)
+            else:
+                os.link(tmp, obj)
+            return (digest, obj.stat().st_size, info.format, info.samplerate, info.channels, info.frames)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def projects(self):
+        return [dict(r) for r in self.db.execute(
+            "SELECT id,name FROM projects WHERE archived_at IS NULL ORDER BY updated_at DESC")]
+
+    def create(self, name):
+        name = name.strip()
+        if not 1 <= len(name) <= 100:
+            raise ValueError("Choose a project name between 1 and 100 characters.")
+        key = uid()
+        try:
+            with self.db:
+                self.db.execute("INSERT INTO projects VALUES (?,?,?,NULL)", (key, name, time_ns()))
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("That project name is already in use.") from exc
+        return key
+
+    def touch(self, key):
+        if not self.db.execute("UPDATE projects SET updated_at=? WHERE id=? AND archived_at IS NULL",
+                               (time_ns(), key)).rowcount:
+            raise ValueError("Project unavailable")
+
+    def tracks(self, key):
+        return list(self.db.execute(
+            "SELECT * FROM tracks WHERE project_id=? AND removed_at IS NULL ORDER BY position", (key,)))
+
+    def save(self, key, ids, settings):
+        if ids != [r["id"] for r in self.tracks(key)] or len(ids) != len(settings):
+            raise ValueError("Track list changed. Reopen the project.")
+        with self.db:
+            self.touch(key)
+            self.db.executemany(
+                "UPDATE tracks SET gain_db=?,pan=?,mute=?,solo=? WHERE project_id=? AND id=?",
+                [(s["gain"], s["pan"], s["mute"], s["solo"], key, tid)
+                 for tid, s in zip(ids, settings)])
+
+    def add(self, key, files):
+        muted = bool(self.tracks(key))
+        rows = [(Path(f), dict(id=uid(), name=Path(f).stem, mute=muted)) for f in files]
+        self._import(key, rows)
+
+    def legacy(self, manifest):
+        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        key = data["id"]
+        if self.db.execute("SELECT 1 FROM projects WHERE id=?", (key,)).fetchone():
+            return key
+        rows = []
+        for t in data["tracks"]:
+            if not re.fullmatch("[a-f0-9]{32}", t["id"]):
+                raise ValueError("Invalid legacy track ID")
+            t["pan"] = t.get("pan", 0) / 100
+            rows.append((manifest.parent / "Audio" / (t["id"]+".wav"), t))
+        self._import(key, rows, "Imported session " + key[:6])
+        return key
+
+    def _import(self, key, rows, new_name=None):
+        staged = [(self._publish(path), t) for path, t in rows]
+        with self.db:
+            if new_name:
+                self.db.execute("INSERT INTO projects VALUES (?,?,?,NULL)", (key, new_name, time_ns()))
+            self.touch(key)
+            pos = self.db.execute("SELECT coalesce(max(position),-1)+1 FROM tracks WHERE project_id=?",
+                                  (key,)).fetchone()[0]
+            groups = {}
+            for asset, t in staged:
+                self.db.execute("INSERT INTO assets VALUES (?,?,?,?,?,?) ON CONFLICT(digest) DO NOTHING", asset)
+                self.db.execute("INSERT INTO tracks VALUES (?,?,?,?,?,?,?,?,?,NULL)",
+                                (t["id"], key, asset[0], t["name"], pos, t.get("gain", 0),
+                                 t.get("pan", 0), t.get("mute", False), t.get("solo", False)))
+                pos += 1
+                parent = t.get("parent")
+                groups.setdefault((parent, t.get("via") if parent else None), []).append(t)
+            for (parent, model), outputs in groups.items():
+                op = uid()
+                self.db.execute("INSERT INTO operations(id,project_id,kind,model,created_at) VALUES (?,?,?,?,?)",
+                                (op, key, "external_split" if parent else "import", model, time_ns()))
+                if parent:
+                    self.db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'in',0,'source')",
+                                    (key, op, parent))
+                for i, t in enumerate(outputs):
+                    self.db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'out',?,?)",
+                                    (key, op, t["id"], i, t["name"]))

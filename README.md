@@ -14,9 +14,15 @@ py -3.12 -m venv .venv
 
 The launcher prefers the virtual environment, then tries the existing ComfyUI Easy Install interpreter under Documents, then Python on PATH. It installs nothing. The current TypeScript view uses Node to strip types at launch. React and Vite are deferred until packages are available.
 
-## Listen
+## Projects
 
-Open stems replaces the current session. Select several files together. Each starts at frame zero. A previous prototype session in Projects loads at launch if its WAVs are present. Changes are in memory only. Opening another session or closing the window discards both mixes.
+Use **New project** to create an empty mix, or select **Import previous session** in the project menu to copy a prototype session once. The original JSON and audio stay untouched. StemLab reopens the last project paused. Open another from the same menu.
+
+**Add stems** copies selected files to the local library. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix restores settings from when the project was loaded.
+
+By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY before launch to choose another folder. Close the app before backing up stemlab.db and objects together. Only one window can write a library at a time. The Git repository excludes library data. See the [storage design](docs/decisions/002-project-storage.md).
+
+## Listen
 
 - Space toggles playback. Home rewinds. Click the ruler or a waveform to seek.
 - M mutes a track. S solos it. Double-click a slider to reset it.
@@ -29,7 +35,7 @@ Open stems replaces the current session. Select several files together. Each sta
 Run these commands with the project Python environment active.
 
 ```powershell
-python backend/tests/test_mixer.py
+python -m unittest discover -s backend/tests
 python backend/benchmark.py path\to\audio.wav
 ```
 
@@ -37,6 +43,6 @@ The benchmark mixes independent six-second copies of a local recording for four 
 
 ## Scope
 
-Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. The app does not yet save mixes, merge, export or run separation. The experimental ONNX engine and API in App are separate from the desktop process.
+Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. The app does not yet prune unused assets, relink missing files, merge, export or run separation. The experimental ONNX engine and API in App are separate from the desktop process.
 
 Keep recordings, models, exported audio, local projects and caches outside version control.

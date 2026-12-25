@@ -4,10 +4,19 @@
 <body>
 <header>
   <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v5m6-10v14m7-20v26m7-20v14m6-10v5" stroke="#82ebc0" stroke-width="3.5" stroke-linecap="round"/></svg>
-  <strong>StemLab</strong><i></i> Mixer
-  <span class="space"></span><small id="info">Local session</small>
-  <button id="open" title="Replace this session with one or more audio files">＋ Open stems</button>
+  <strong>StemLab</strong><i></i>
+  <select id="project" aria-label="Project"></select>
+  <button id="new">New project</button>
+  <span class="space"></span><small id="info"></small>
+  <button id="open" disabled title="Copy files into the current project">＋ Add stems</button>
 </header>
+<dialog id="create">
+ <form id="nameForm">
+  <strong>New project</strong>
+  <label>Project name<input id="name" maxlength="100" required autocomplete="off" placeholder="Untitled session"></label>
+  <div class="line"><span class="space"></span><button type="button" id="cancel">Cancel</button><button id="confirm">Create</button></div>
+ </form>
+</dialog>
 <main>
 <section id="tools">
   <button id="home" aria-label="Return to start" title="Return to start (Home)">❙◀</button>
@@ -24,7 +33,7 @@
   <div id="cursor"><div></div></div>
 </div>
 <footer>
- <span id="message" role="status">Ready</span><span class="space"></span>
+ <span id="message" role="status">Ready</span><button id="retry" hidden>Retry save</button><span class="space"></span>
  <span id="drops" title="Output underruns reported by the audio driver"></span>
  <span id="latency" title="Reported device output latency"></span>
  <label id="buffer-label" title="Pause to change the buffer. Larger buffers give playback more time.">Buffer

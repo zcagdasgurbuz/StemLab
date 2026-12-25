@@ -1,10 +1,9 @@
 # StemLab backlog
 
-## Next milestone
+## Project storage follow-up
 
-- Review the project model in [decision 002](decisions/002-project-storage.md).
-- Implement local import and deduplication, project creation, reopening and autosave.
-- Verify migration using a copy of the four-track prototype session.
+- Add a verified relink action for missing audio and a preview of unused files before cleanup.
+- Add project rename and archive controls.
 
 ## UI ideas for later review
 

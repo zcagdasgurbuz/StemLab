@@ -17,3 +17,7 @@ node_modules/
 dist/
 target/
 /frontend/mixer.js
+/objects/
+/staging/
+/WebView/
+writer.lock

@@ -61,12 +61,12 @@ function finger(groups:Map<number,PickedNote[]>,tuning:number[],capo:number){
   return notes
 }
 
-function arrangeTab(input:TimedLabel[],bars:number[],bpm:number,num:number,den:number,tuning:number[],capo:number,beats?:number[]){
-  const pitched=input.filter(n=>n[3]!=='drums').sort((a,b)=>a[0]-b[0])
+function scoreGrid(input:TimedLabel[],bars:number[],bpm:number,num:number,den:number,beats?:number[]){
+  const first=input.reduce((start,n)=>Math.min(start,n[0]),Infinity)
   const step=60/bpm*4/den,bar=step*num,size=num*16/den
   const starts=beats&&bars.length?[...bars]:[bars[0]??0]
-  while(pitched.length&&starts[0]-pitched[0][0]>7.5/bpm)starts.unshift(starts[0]-bar)
-  const last=pitched.reduce((end,n)=>Math.max(end,n[1]),0)
+  while(starts[0]-first>7.5/bpm)starts.unshift(starts[0]-bar)
+  const last=input.reduce((end,n)=>Math.max(end,n[1]),0)
   while(starts.at(-1)!<last)starts.push(starts.at(-1)!+bar)
   const grid:number[]=[]
   let j=0
@@ -91,6 +91,10 @@ function arrangeTab(input:TimedLabel[],bars:number[],bpm:number,num:number,den:n
     }
     return lo&&t-grid[lo-1]<grid[lo]-t?lo-1:lo
   }
+  return {grid,tick,size}
+}
+
+function scoreGroups(pitched:TimedLabel[],tick:(t:number)=>number){
   const groups=new Map<number,PickedNote[]>()
   for(const n of pitched){
     const midi=tabPitch(n),at=tick(n[0]),end=Math.max(at+1,tick(n[1]))
@@ -100,6 +104,13 @@ function arrangeTab(input:TimedLabel[],bars:number[],bpm:number,num:number,den:n
     group.push({tick:at,end,time:n[0],release:n[1],midi,string:0,fret:0})
     groups.set(at,group)
   }
+  return groups
+}
+
+function arrangeTab(input:TimedLabel[],bars:number[],bpm:number,num:number,den:number,tuning:number[],capo:number,beats?:number[]){
+  const pitched=input.filter(n=>n[3]!=='drums').sort((a,b)=>a[0]-b[0])
+  const {grid,tick,size}=scoreGrid(pitched,bars,bpm,num,den,beats)
+  const groups=scoreGroups(pitched,tick)
   const notes=finger(groups,tuning,capo)
   const score:TabScore={notes,tuning,capo,num,den,tempo:Math.round(bpm)}
   const count=Math.ceil(notes.reduce((end,n)=>Math.max(end,n.end),0)/size)

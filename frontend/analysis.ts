@@ -190,6 +190,7 @@ function bindAnalysis(){
       source.value=analyzed.find(t=>map[t.id].reference)?.id||analyzed.find(t=>t.id===old)?.id||analyzed[0]?.id||''
     }
     updateSheetButton()
+    el('scoreExport').hidden=!Object.values(map).some(entry=>entry.result.notes?.length)
     input('analyze').disabled=analyzing||separating||!session.length
     musicPosition(time)
   }

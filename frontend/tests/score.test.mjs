@@ -1,0 +1,49 @@
+import {readFileSync} from 'node:fs'
+import {stripTypeScriptTypes} from 'node:module'
+import {runInNewContext} from 'node:vm'
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+
+const code=['tablature','score','analysis'].map(name=>
+  readFileSync(new URL('../'+name+'.ts',import.meta.url),'utf8')).join('\n')
+const {scoreSources,scoreTiming,buildScore,tunings,bassTunings}=runInNewContext(
+  stripTypeScriptTypes(code)+'\n;({scoreSources,scoreTiming,buildScore,tunings,bassTunings})')
+
+test('analyzed descendants take priority and mixed sources split by detected instrument',()=>{
+  const tracks=[{id:'a',name:'Song'},{id:'b',group:'a',name:'Stem'},{id:'c',group:'b',name:'Vocals'}]
+  const parts=scoreSources(tracks,{
+    a:{result:{notes:[[0,.2,'G3','electric_bass'],[1,2,'A4','acoustic_piano']]}},
+    c:{result:{notes:[[2,3,'B3']]}}
+  })
+  assert.equal(parts.map(p=>p.instrument).join(),'electric_bass,acoustic_piano,voice')
+  assert.equal(parts.filter(p=>p.leaf).map(p=>p.id).join(),'c')
+})
+
+test('an early pickup shifts all tracks by the same full bar, including percussion',()=>{
+  const parts=[
+    {name:'Lead',instrument:'voice',notes:[[.25,.5,'A3'],[2,4,'A3']],capo:0},
+    {name:'Bass',instrument:'electric_bass',notes:[[2,2.5,'E1']],tuning:bassTunings.Standard,capo:0},
+    {name:'Rhythm',instrument:'acoustic_guitar',notes:[[2,3,'E2']],tuning:tunings['Drop D'],capo:2},
+    {name:'Kit',instrument:'drums',notes:[[2,2.1,'Kick','drums',36],[2,2.1,'Hat','drums',42]],capo:0}
+  ]
+  const {score,omitted}=buildScore(parts,scoreTiming({result:{bpm:100,downbeats:[0,2.4]},overrides:{bpm:120,offset:2}}))
+  assert.equal(omitted,0)
+  assert.equal(score.parts[0].notes[0].tick,2)
+  assert.equal(score.parts[0].notes[1].tick,16)
+  assert.equal(score.parts[1].notes[0].tick,16)
+  assert.equal(score.parts[2].notes[0].tick,16)
+  assert.equal(score.parts[2].notes[0].fret,0)
+  assert.equal(score.parts[3].notes.map(n=>n.tick).join(),'16,16')
+  assert.equal(score.parts[3].notes.map(n=>n.fret).join(),'42,36')
+})
+
+test('notation keeps simultaneous pitches and sustains with distinct slots',()=>{
+  const {score}=buildScore([{instrument:'acoustic_piano',name:'Keys',notes:[
+    [0,2,'C4'],[.25,1,'E4'],[.25,1.5,'G4'],[1,2,'E4']
+  ]}],scoreTiming({overrides:{},result:{}}))
+  const notes=score.parts[0].notes
+  assert.equal(notes.length,4)
+  assert.equal(new Set(notes.slice(0,3).map(n=>n.string)).size,3)
+  assert.equal(notes[0].end,16)
+  assert.equal(score.tempo,120)
+})

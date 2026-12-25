@@ -311,3 +311,18 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .tabString:after{content:'';flex:1;height:1px;background:#50606d}
 .tabStaff button{place-self:center;z-index:1;background:#191f26;height:19px;border-radius:4px;padding:0 2px;font:600 13px Consolas,monospace}
 .tabStaff .playingNote{color:#102e25;background:var(--mint)}
+
+#scoreDialog{width:min(820px,94vw);max-height:90vh;padding:22px}
+#scoreDialog[open]{display:flex;flex-direction:column}
+#scoreDialog p{color:#acbacb;margin:10px 0 18px}
+#scoreDialog select{min-width:0;width:100%;background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
+#scoreDialog input{accent-color:var(--mint);height:15px;width:15px;vertical-align:middle;margin:0 8px 0 0}
+#scoreTime{flex-wrap:wrap;background:#11171c;padding:10px 12px;border-radius:8px}
+#scoreTime select{width:34%}
+#scoreRows{overflow:auto;min-height:54px;scrollbar-gutter:stable}
+.scoreRow{display:grid;grid-template-columns:minmax(130px,1fr) 204px 145px 77px;gap:12px;align-items:center;padding:10px 3px;border-bottom:1px solid var(--edge)}
+.scoreRow label{overflow-wrap:anywhere;cursor:pointer}
+.scoreRow small{grid-column:3/5}
+.scoreHeader{color:#a4b5c4;font-size:13px;margin-top:10px;padding-right:15px}
+#scoreBottom{margin-top:18px}
+#scoreStatus{overflow-wrap:anywhere;user-select:text}

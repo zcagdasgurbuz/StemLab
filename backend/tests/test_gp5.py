@@ -41,6 +41,28 @@ class ExportTests(unittest.TestCase):
                           dict(string=2, fret=2, midi=63, tick=3, end=5)]
         self.assertTrue(gp5.encode(score))
 
+    def test_shared_bars_programs_percussion_and_staff(self):
+        guitar = fixture()
+        bass = dict(name="Bass", kind="bass", program=33, tuning=[43, 38, 33, 28], capo=0,
+                    notes=[dict(string=4, fret=0, midi=28, tick=12, end=16)])
+        vocal = dict(name="Voice", kind="staff", program=53, tuning=[28]*7, capo=0,
+                     notes=[dict(string=1, fret=36, midi=64, tick=24, end=36)])
+        drums = dict(name="Kit", kind="drums", program=0, tuning=[0]*7, capo=0,
+                     notes=[dict(string=i, fret=p, midi=p, tick=12, end=13)
+                            for i, p in enumerate([36, 42], 1)])
+        data = gp5.encode(dict(tempo=120, num=6, den=8, parts=[guitar, bass, vocal, drums]))
+        import guitarpro as gp
+        from io import BytesIO
+        song = gp.parse(BytesIO(data))
+        self.assertEqual([len(t.measures) for t in song.tracks], [4]*4)
+        self.assertEqual([t.channel.channel for t in song.tracks], [0, 1, 2, 9])
+        self.assertEqual([t.settings.tablature for t in song.tracks], [True, True, False, False])
+        self.assertTrue(song.tracks[-1].isPercussionTrack)
+        self.assertEqual(song.tracks[2].measures[2].voices[0].beats[0].notes[0].realValue, 64)
+        for part in song.tracks[1:]:
+            self.assertTrue(all(not b.notes for b in part.measures[0].voices[0].beats))
+            self.assertTrue(all(not b.notes for b in part.measures[3].voices[0].beats))
+
     def test_invalid_overlap_preserves_destination(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "part.gp5"

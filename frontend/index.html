@@ -47,6 +47,14 @@
   <p>Only orphaned audio and abandoned imports will be deleted. Removed tracks, Trash and external originals are protected.</p>
   <div class="line"><span class="space"></span><button id="cleanupCancel">Cancel</button><button id="cleanupConfirm">Delete permanently</button></div>
 </dialog>
+<dialog id="scoreDialog" aria-labelledby="scoreTitle">
+  <div class="line"><strong id="scoreTitle">Export Guitar Pro 5</strong><span class="space"></span><button id="scoreClose">Close</button></div>
+  <p>Choose analyzed parts for one editable score. Run Notes analysis to include more tracks.</p>
+  <div class="line" id="scoreTime"><label for="scoreClock">Timing</label><select id="scoreClock"></select><small id="scoreGridInfo"></small></div>
+  <div class="scoreRow scoreHeader"><label><input type="checkbox" id="scoreAll"> Part</label><span>Instrument</span><span>Tuning</span><span>Capo</span></div>
+  <div id="scoreRows"></div>
+  <div class="line" id="scoreBottom"><small id="scoreStatus" role="status"></small><span class="space"></span><button id="scoreSave" class="on">Export GP5</button></div>
+</dialog>
 <dialog id="analysisPanel" aria-labelledby="analysisTitle">
   <form id="analysisForm">
     <div class="line"><strong id="analysisTitle">Analyze audio</strong><span class="space"></span><button type="button" id="analysisClose">Close</button></div>
@@ -255,6 +263,7 @@
     <option value="original">Original chords</option>
   </select>
   <span id="musicSummary"></span><span id="liveHarmony"></span><span class="space"></span>
+  <button id="scoreExport" hidden>Multitrack GP5</button>
   <button id="sheetToggle" hidden aria-pressed="false">Chord sheet</button>
   <button id="beatsToggle" aria-pressed="true">Grid</button>
   <button id="chordsToggle" aria-pressed="true">Chords</button>

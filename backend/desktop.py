@@ -194,7 +194,7 @@ class Bridge:
 
     def export_tab(self, score):
         selection = self._window.create_file_dialog(
-            webview.FileDialog.SAVE, save_filename="Guitar.gp5",
+            webview.FileDialog.SAVE, save_filename="Score.gp5" if "parts" in score else "Guitar.gp5",
             file_types=("Guitar Pro 5 (*.gp5)",))
         if not selection:
             return None

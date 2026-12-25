@@ -15,7 +15,7 @@ interface Bridge {
   storage_report():Promise<StorageReport>
   storage_cleanup(preview:Record<string,string>):Promise<{removed:number,failed:number}>
   track_edit(key:string,ids:string[],action:string,name:string,color:string|null,levels:boolean):Promise<{session:Session,selected:string|null}>
-  export_tab(score:TabScore):Promise<string|null>
+  export_tab(score:TabScore|MultiScore):Promise<string|null>
   export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string):Promise<string[]|null>
   reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
   split_start(id:string,names:string[],params:Record<string,number>):Promise<void>
@@ -595,6 +595,7 @@ window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
   bindModels()
   bindAnalysis()
+  bindScoreExport()
   bindStorage()
   bindActions()
   const buffer=el('buffer') as HTMLSelectElement

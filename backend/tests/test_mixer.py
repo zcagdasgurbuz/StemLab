@@ -105,7 +105,7 @@ class LiveTransitionTest(unittest.TestCase):
         self.assertEqual(self.m.frame, 4608)
         np.testing.assert_equal(self.block(), 0)
 
-    def test_identical_banks(self):
+    def test_identical_settings(self):
         self.assertEqual(self.start[0], 0)
         self.m.mix([level(solo=True), level()])
         np.testing.assert_equal(self.block(), .5)

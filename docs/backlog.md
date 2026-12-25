@@ -8,7 +8,6 @@
 
 ## UI ideas for later review
 
-- Discuss whether A/B belongs beside the transport or in a comparison view for different separations.
 - Revisit the status bar once autosave is available. Keep output latency and underrun information accessible.
 - Collect additional UI requests before the polish pass.
 

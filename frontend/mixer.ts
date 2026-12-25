@@ -20,7 +20,7 @@ function taper(value:number, from:number[], to:number[]){
 }
 const el = (id:string) => document.getElementById(id)!
 const colors = ['#a4adc1','#71e1bb','#ba9cfb','#f1b476','#83c9ff','#f58ea7']
-let api:Bridge, session:Session, banks:Setting[][], slot=0, playing=false, busy=false
+let api:Bridge, session:Session, mix:Setting[], playing=false, busy=false
 let queue = Promise.resolve(), revision=0
 const text = (id:string, value:string) => {el(id).textContent=value}
 function error(e:unknown){text('message',String(e).slice(0,160))}
@@ -78,10 +78,7 @@ function draw(){
   })
 }
 function refresh(send=true){
-  const mix=banks[slot], solo=mix.some(s=>s.solo)
-  el('a').classList.toggle('on',!slot)
-  el('b').classList.toggle('on',!!slot)
-  text('copy',slot?'Copy B → A':'Copy A → B')
+  const solo=mix.some(s=>s.solo)
   document.querySelectorAll('.track').forEach((row,i)=>{
     const s=mix[i]
     row.classList.toggle('quiet',s.mute||(solo&&!s.solo))
@@ -105,8 +102,7 @@ function refresh(send=true){
 }
 function load(data:Session){
   session=data
-  slot=0
-  banks=[structuredClone(data.settings),structuredClone(data.settings)]
+  mix=structuredClone(data.settings)
   el('rows').replaceChildren()
   el('empty').hidden=true
   text('count',String(data.tracks.length))
@@ -120,7 +116,7 @@ function load(data:Session){
     row.querySelector('.number')!.textContent=String(i+1).padStart(2,'0')
     for(const key of ['mute','solo'] as const){
       row.querySelector<HTMLButtonElement>('.'+key)!.onclick=()=>{
-        const s=banks[slot][i]
+        const s=mix[i]
         s[key]=!s[key]
         if(key==='solo'&&s.solo)s.mute=false
         if(key==='mute'&&s.mute)s.solo=false
@@ -128,8 +124,8 @@ function load(data:Session){
       }
     }
     const [gain,pan]=row.querySelectorAll('input')
-    gain.oninput=()=>{banks[slot][i].gain=taper(Number(gain.value),position,decibels);refresh()}
-    pan.oninput=()=>{banks[slot][i].pan=Number(pan.value)/100;refresh()}
+    gain.oninput=()=>{mix[i].gain=taper(Number(gain.value),position,decibels);refresh()}
+    pan.oninput=()=>{mix[i].pan=Number(pan.value)/100;refresh()}
     for(const input of [gain,pan])input.ondblclick=()=>{input.value=input===gain?'75':'0';input.dispatchEvent(new Event('input'))}
     el('rows').append(row)
   })
@@ -185,21 +181,17 @@ window.addEventListener('pywebviewready',()=>{
   el('home').onclick=()=>transport(null,0)
   el('play').onclick=()=>transport(!playing)
   el('stop').onclick=()=>transport(false,0)
-  el('reset').onclick=()=>{if(session){banks[slot]=structuredClone(session.settings);refresh()}}
+  el('reset').onclick=()=>{if(session){mix=structuredClone(session.settings);refresh()}}
   el('desk').onclick=e=>{
     const lane=(e.target as HTMLElement).closest('.lane')
     if(!lane||!session)return
     const r=lane.getBoundingClientRect()
     transport(null,Math.round(session.length*(e.clientX-r.left)/r.width))
   }
-  ;['a','b'].forEach((key,i)=>el(key).onclick=()=>{if(session){slot=i;refresh()}})
-  el('copy').onclick=()=>{
-    if(session){banks[1-slot]=structuredClone(banks[slot]);text('message',slot?'Copied B to A':'Copied A to B')}
-  }
   window.onresize=draw
   window.onkeydown=e=>{
     if(e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
-    const action:Record<string,string>={' ':'play',a:'a',b:'b',home:'home'}
+    const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key){e.preventDefault();el(key).click()}
   }

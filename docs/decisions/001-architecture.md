@@ -8,7 +8,7 @@ StemLab is a personal Windows desktop app for listening to stems, comparing sepa
 
 - React and TypeScript render the mixer and timeline in a pywebview window. A small typed bridge carries commands, IDs, progress and playback position. Keep PCM off the bridge.
 - Python owns the project, SQLite, filesystem, desktop dialogs and job lifecycle. Start with one GPU job at a time in a separate process. The worker writes temporary outputs. Only the parent publishes completed results.
-- One playback engine owns the sample clock and all tracks. Seek and A/B switches apply to every track at the same frame. The UI reads position from the engine. Keep disk access, inference and UI work outside the audio callback.
+- One playback engine owns the sample clock and all tracks. Seeks apply to every track at the same frame. The UI reads position from the engine. Keep disk access, inference and UI work outside the audio callback.
 - Start with a native-backed Python audio library. If measurements justify Rust, replace only the engine behind the Python interface using PyO3 and maturin. Defer the Rust build toolchain until then.
 
 ## Data
@@ -19,6 +19,6 @@ Mutable tracks reference assets. Record the inputs, model version, settings and 
 
 ## First milestone
 
-Open a local set of stems in a Windows window. Play, seek, mute, solo, adjust gain and pan, and switch A/B without restarting the transport. Check alignment after repeated seeks and compare playback with the source.
+Open a local set of stems in a Windows window. Play, seek, mute, solo, and adjust gain and pan without restarting the transport. Check alignment after repeated seeks and compare playback with the source.
 
 Test 6, 20 and 53 tracks, first idle and then during separation. Record device, sample rate, buffer size, underruns, CPU, memory and control latency. Close INTERSECT for the baseline and record idle VRAM. Investigate repeatable glitches before deciding whether Rust would help.

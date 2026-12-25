@@ -1,5 +1,5 @@
 *{box-sizing:border-box}body{margin:0;background:#0e1014;color:#e5e9ed;font:14px 'Segoe UI',sans-serif;--mint:#82ebc0;--edge:#30353d;--strip:clamp(267px,24vw,336px);user-select:none}
-header,section,footer,.line,.label,.switch{display:flex;align-items:center;gap:10px}
+header,section,footer,.line,.label{display:flex;align-items:center;gap:10px}
 header{height:68px;padding:0 2.5vw;border-bottom:1px solid var(--edge);color:#abb2bd;background:#15181e}
 strong{font-size:22px;letter-spacing:-1px;color:white}i{width:1px;height:20px;background:#373c44;margin:0 10px}.space{flex:1}
 small,footer{font-size:13px;color:#a2abb9}button{border:1px solid #383e47;color:#dce2ec;border-radius:7px;background:#242931;height:33px;padding:0 12px;cursor:pointer;font:600 13px 'Segoe UI'}
@@ -10,7 +10,6 @@ main{padding:0 2.5vw}section{height:88px}#play{width:46px;height:46px;border-rad
 time{font:23px Consolas,monospace;margin-left:12px}#end{font:15px Consolas,monospace}
 #meter{height:6px;border-radius:4px;width:10vw;background:#2c313b;overflow:hidden;margin-left:14px}
 #meter div{height:100%;background:var(--mint);width:0;transition:width .08s}
-.switch{gap:0}.switch button:first-child{border-radius:6px 0 0 6px}.switch button:last-child{border-radius:0 6px 6px 0}
 #desk{position:relative;border-radius:12px;border:1px solid var(--edge);background:#15191f;overflow:hidden}
 .row{display:grid;grid-template-columns:var(--strip) 1fr}.ruler{background:#1d2129;height:41px}
 .label{font-size:11px;letter-spacing:1.4px;color:#aeb8c6;padding:0 16px;font-weight:700}#count{color:var(--mint)}#reset{font-size:12px;font-weight:400}

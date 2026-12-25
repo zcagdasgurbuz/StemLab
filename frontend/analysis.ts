@@ -306,10 +306,11 @@ function bindAnalysis(){
     input('manualTuning').value=String(settings.tuning??'')
     key.value=settings.key||''
     input('manualMeter').value=settings.meter||''
-    engine.value=available?'neural':'classic'
+    engine.value=available&&saved?.neural!==false?'neural':'classic'
     const result=saved?.result
     text('estimates',result?(saved?.neural?'Neural':'Built-in')+' · '+[describe(result),result.device?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
-    text('analysisStatus','Only this track will be analyzed.')
+    text('analysisRun',saved?'Reanalyze':'Analyze')
+    text('analysisStatus',saved?'Run again without using the cache. Manual settings stay in effect.':'Only this track will be analyzed.')
   }
   track.onchange=populate
   el('analyze').onclick=()=>{
@@ -324,6 +325,8 @@ function bindAnalysis(){
   el('analysisCancel').onclick=()=>api.analysis_cancel().catch(error)
   el('analysisForm').onsubmit=async e=>{
     e.preventDefault()
+    if(fields.disabled)return
+    const force=!!session.analysis[track.value]
     const selected=Object.keys(tasks).filter(k=>tasks[k as keyof typeof tasks].checked)
     if(!selected.length)return text('analysisStatus','Choose at least one analysis.')
     const overrides:Overrides={}
@@ -339,7 +342,7 @@ function bindAnalysis(){
     text('analysisStatus','Analyzing locally…')
     const current=session
     try{
-      const response=await api.analyze_track(session.project!,track.value,selected,overrides,input('songReference').checked,engine.value==='neural')
+      const response=await api.analyze_track(session.project!,track.value,selected,overrides,input('songReference').checked,engine.value==='neural',force)
       if(session!==current){text('analysisStatus','Project changed. Reopen Analyze.');return}
       session.analysis=response.data
       updateMusicSelection()
@@ -351,7 +354,7 @@ function bindAnalysis(){
       selectTrack(index)
       draw()
       dialog.close()
-      text('message',response.cached?'Loaded saved analysis':'Analysis saved locally')
+      text('message',response.cached?'Loaded saved analysis':force?'Reanalysis complete':'Analysis saved locally')
     }catch(e){text('analysisStatus',String(e))}
     finally{
       fields.disabled=input('analysisClose').disabled=false

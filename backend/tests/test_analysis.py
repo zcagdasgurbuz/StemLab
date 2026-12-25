@@ -81,6 +81,19 @@ class AnalysisPersistence(unittest.TestCase):
                 self.assertEqual(data[first]["overrides"]["bpm"], 120)
                 self.assertTrue(data[second]["reference"])
                 self.assertEqual(data[second]["overrides"]["bpm"], 90)
+                with patch("analysis.subprocess.Popen") as worker:
+                    worker.return_value.returncode = 1
+                    worker.return_value.communicate.return_value = ("", "")
+                    with self.assertRaisesRegex(ValueError, "cancelled"):
+                        analysis.run(bridge, key, first, tasks, {}, True, force=True)
+                    self.assertEqual(analysis.view(lib.db, key), data)
+                    worker.return_value.returncode = 0
+                    worker.return_value.communicate.return_value = ('{"bpm":123}', "")
+                    result = analysis.run(bridge, key, first, tasks, {"bpm":120}, False, force=True)
+                    self.assertFalse(result["cached"])
+                    self.assertEqual(result["data"][first]["result"]["bpm"], 123)
+                    self.assertEqual(result["data"][second]["overrides"]["bpm"], 90)
+                    self.assertEqual(worker.call_count, 2)
                 lib.set_deleted(key, True)
                 purge_trash(lib, key, trash_plan(lib, key)[0])
                 for table in ("track_analysis", "analysis_cache"):

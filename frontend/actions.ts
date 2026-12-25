@@ -80,7 +80,7 @@ function bindActions(){
     const hint:Record<string,string>={
       edit:'This changes the project label and waveform color.',
       duplicate:'The copy starts muted and shares the original audio.',
-      remove:'Only the listed tracks will be removed. Children stay in the project. Use Ctrl+Z to undo.',
+      remove:'Only the listed tracks will be removed. Unselected children stay in the project.',
       merge:'Includes all selected tracks, even muted ones. The merged track starts muted. Originals stay unchanged.',
       export:(mixdown?'Uses the current gain, pan, mute and solo settings.':description[scope.value])+
         ' Stereo, 44.1 kHz. Existing files are kept.'

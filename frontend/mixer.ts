@@ -3,7 +3,7 @@ type Project = {id:string,name:string,legacy?:boolean}
 type Lists = {projects:Project[],trash:Project[]}
 type Session = Lists & { analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
-let separating=false
+let separating=false,analyzing=false
 let selectSource:(i:number)=>void
 interface Bridge {
   transcription_status():Promise<{problems:Record<string,string>,instruments:string[],specialists:SpecialistMap}>
@@ -565,12 +565,13 @@ async function openSession(action:string,value=''){
 async function requestClose(){
   if(busy){closing=true;return}
   closing=false
-  if(separating&&!confirm('Cancel processing and close StemLab?'))return
+  if((separating||analyzing)&&!confirm('Cancel active work and close StemLab?'))return
   busy=true
   document.body.inert=true
   try{
     await queue
     await flush()
+    if(analyzing)await cancelAnalysis()
     if(separating)await api.split_cancel()
     await api.finish_close()
   }catch(e){

@@ -81,7 +81,6 @@
       </div>
     </fieldset>
     <div class="line"><small role="status" id="analysisStatus"></small><span class="space"></span>
-      <button type="button" id="analysisCancel" hidden>Cancel</button>
       <button class="on" id="analysisRun">Analyze</button></div>
   </form>
 </dialog>
@@ -283,6 +282,12 @@
   <div id="empty">Loading local session…</div>
   <div id="cursor"><div></div></div>
 </div>
+</div>
+<div id="analysisJob" class="line" hidden>
+  <b id="analysisName" role="status"></b>
+  <progress aria-label="Analysis in progress"></progress>
+  <span id="analysisElapsed"></span>
+  <button type="button" id="analysisCancel" aria-label="Cancel analysis">Cancel</button>
 </div>
 <footer>
  <span id="message" role="status">Ready</span><button id="retry" hidden>Retry save</button><span class="space"></span>

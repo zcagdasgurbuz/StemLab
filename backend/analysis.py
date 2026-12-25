@@ -94,33 +94,15 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
         python = str(analysis_models.PYTHON)
     config = json.dumps(params)
     lib = bridge._library
-    with bridge._commands:
-        if bridge._analysis_worker or key != bridge._key or track not in bridge._ids:
-            raise ValueError("Analysis in progress or selection changed.")
-        digest = lib.db.execute("SELECT digest FROM tracks WHERE id=?", (track,)).fetchone()[0]
-        cached = not force and lib.db.execute(
-            "SELECT 1 FROM analysis_cache WHERE digest=? AND config=?", (digest, config)).fetchone()
-        if not cached:
-            if instrument and (problem := transcription.problem(variant)):
-                raise ValueError(problem)
-            worker = bridge._analysis_worker = subprocess.Popen(
-                [python, "-X", "utf8", str(Path(__file__).resolve()), str(lib.path(digest)), config],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8",
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if not cached:
-        try:
-            output, errors = worker.communicate()
-            if worker.returncode:
-                raise ValueError(errors.strip().splitlines()[-1] if errors.strip() else "Analysis cancelled.")
-            json.loads(output)
-        finally:
-            with bridge._commands:
-                bridge._analysis_worker = None
-    with bridge._commands:
-        if key != bridge._key or track not in bridge._ids:
-            raise ValueError("Track changed. Run analysis again.")
+
+    def save(output):
+        # The mixer may have switched projects while inference was running.
+        if not lib.db.execute("""SELECT 1 FROM tracks t JOIN projects p ON p.id=t.project_id
+                WHERE t.id=? AND t.project_id=? AND t.digest=? AND t.removed_at IS NULL
+                AND p.archived_at IS NULL""", (track, key, digest)).fetchone():
+            raise ValueError("Analysis source removed. Results were not saved.")
         with lib.db:
-            if not cached:
+            if output is not None:
                 # Only replace the shared estimate after successful inference.
                 lib.db.execute("""INSERT INTO analysis_cache VALUES (?,?,?)
                     ON CONFLICT(digest,config) DO UPDATE SET result=excluded.result""",
@@ -132,7 +114,35 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
             lib.db.execute("""INSERT OR REPLACE INTO track_analysis
                 (track_id,config,overrides,reference,timing_mode) VALUES (?,?,?,?,?)""",
                 (track, config, json.dumps(overrides), int(bool(reference)), mode))
-        return dict(data=view(lib.db, key), cached=bool(cached))
+        return dict(data=view(lib.db, key), cached=output is None)
+
+    with bridge._commands:
+        if bridge._analysis_worker or key != bridge._key or track not in bridge._ids:
+            raise ValueError("Analysis in progress or selection changed.")
+        digest = lib.db.execute("SELECT digest FROM tracks WHERE id=?", (track,)).fetchone()[0]
+        cached = not force and lib.db.execute(
+            "SELECT 1 FROM analysis_cache WHERE digest=? AND config=?", (digest, config)).fetchone()
+        if cached:
+            return save(None)
+        if instrument and (problem := transcription.problem(variant)):
+            raise ValueError(problem)
+        worker = bridge._analysis_worker = subprocess.Popen(
+            [python, "-X", "utf8", str(Path(__file__).resolve()), str(lib.path(digest)), config],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    # Keep the worker registered through commit, but never lock mixer commands
+    # while waiting for audio processing.
+    try:
+        output, errors = worker.communicate()
+        if worker.returncode:
+            raise ValueError(errors.strip().splitlines()[-1] if errors.strip() else "Analysis cancelled.")
+        json.loads(output)
+        with bridge._commands:
+            return save(output)
+    finally:
+        with bridge._commands:
+            bridge._analysis_worker = None
 
 
 if __name__ == "__main__":

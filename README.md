@@ -83,6 +83,8 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Analyze in the mixer
 
+Analysis runs one track at a time in the background. The status bar shows the source track and elapsed time. Keep playing, seeking or mixing while it runs. Cancel stops the worker and keeps previous results. Switching projects leaves the job attached to its original track.
+
 Select a full mix and click **Analyze**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run **Notes** separately. Each waveform shows its own pitch contour. The mixer shows the live chord for the analysis dropdown. Opening the sheet selects the current mixer track if it has chords or notes. Otherwise the dropdown selection stays in effect. Use the dropdown to switch tracks within the sheet.
 
 Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. The dropdown switches between analyzed sources. Reopen Analyze on a track to review its estimates or change settings. **Reanalyze** bypasses the cache and updates the shared estimate only after success. Identical audio with the same analysis configuration shares that result. Each track retains its own manual overrides. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.

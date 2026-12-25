@@ -86,6 +86,7 @@ function sheetTarget(map:AnalysisMap,selected:string,current:string){
   return result?.notes?.length||result?.chords?.length?selected:current
 }
 
+let cancelAnalysis:()=>Promise<void>
 function bindAnalysis(){
   const dialog=el('analysisPanel') as HTMLDialogElement
   const source=el('musicSource') as HTMLSelectElement
@@ -96,7 +97,6 @@ function bindAnalysis(){
   const engine=el('engineChoice') as HTMLSelectElement
   let available=false
   api.analysis_available().then(ok=>{available=ok;engine.options[0].disabled=!ok}).catch(error)
-  const fields=el('analysisFields') as HTMLFieldSetElement
   const input=(id:string)=>el(id) as HTMLInputElement
   const tasks={tempo:input('taskTempo'),harmony:input('taskHarmony'),notes:input('taskNotes')}
   const noteEngine=el('noteEngine') as HTMLSelectElement
@@ -186,7 +186,7 @@ function bindAnalysis(){
       source.value=analyzed.find(t=>map[t.id].reference)?.id||analyzed.find(t=>t.id===old)?.id||analyzed[0]?.id||''
     }
     updateSheetButton()
-    input('analyze').disabled=separating||!session.length
+    input('analyze').disabled=analyzing||separating||!session.length
     musicPosition(time)
   }
   drawMusic=()=>{
@@ -538,7 +538,7 @@ function bindAnalysis(){
   }
   track.onchange=populate
   el('analyze').onclick=async()=>{
-    if(busy||separating||dialog.open)return
+    if(analyzing||busy||separating||dialog.open)return
     try{
       const status=await api.transcription_status()
       problems=status.problems
@@ -551,18 +551,33 @@ function bindAnalysis(){
       }
       instrument.replaceChildren(...status.instruments.map(id=>new Option(instrumentName(id),id)))
     }catch(e){problems={large:String(e),medium:String(e)}}
-    if(busy||separating||dialog.open)return
+    if(analyzing||busy||separating||dialog.open)return
     track.replaceChildren(...session.tracks.filter(t=>t.frames).map(t=>new Option(t.name,t.id)))
     if(session.tracks[selectedIndex()]?.frames)track.value=selectedId
     populate()
     dialog.showModal()
   }
-  dialog.oncancel=e=>{if(fields.disabled)e.preventDefault()}
   el('analysisClose').onclick=()=>dialog.close()
-  el('analysisCancel').onclick=()=>api.analysis_cancel().catch(error)
+  const cancel=input('analysisCancel')
+  let pending:Promise<unknown>|null=null
+  cancelAnalysis=async()=>{
+    const task=pending
+    if(!task)return
+    cancel.disabled=true
+    text('analysisName','Cancelling analysis...')
+    try{
+      await api.analysis_cancel()
+      await task.catch(()=>{})
+    }catch(e){
+      cancel.disabled=false
+      text('analysisName','Could not cancel analysis')
+      throw e
+    }
+  }
+  cancel.onclick=()=>cancelAnalysis().catch(error)
   el('analysisForm').onsubmit=async e=>{
     e.preventDefault()
-    if(fields.disabled)return
+    if(analyzing||busy||separating||!dialog.open)return
     const force=!!session.analysis[track.value]
     const selected=Object.keys(tasks).filter(k=>tasks[k as keyof typeof tasks].checked)
     if(!selected.length)return text('analysisStatus','Choose at least one analysis.')
@@ -577,29 +592,42 @@ function bindAnalysis(){
       const field=input('manual'+k[0].toUpperCase()+k.slice(1))
       if(field.value)overrides[k]=Number(field.value)
     }
-    fields.disabled=input('analysisClose').disabled=true
-    el('analysisCancel').hidden=false
-    el('analysisRun').hidden=true
-    text('analysisStatus','Analyzing locally…')
-    const current=session
+    const project=session.project!,id=track.value,name=track.selectedOptions[0].text
+    const before={selected:selectedId,source:source.value,sheet:!el('sheetPanel').hidden}
+    analyzing=true
+    input('analyze').disabled=true
+    cancel.disabled=false
+    dialog.close()
+    text('analysisName','Analyzing '+name)
+    el('analysisName').title=name
+    el('analysisJob').hidden=false
+    const start=performance.now()
+    const elapsed=()=>text('analysisElapsed',clock((performance.now()-start)/1000))
+    elapsed()
+    const timer=window.setInterval(elapsed,500)
     try{
-      const response=await api.analyze_track(session.project!,track.value,selected,overrides,mode.value==='project',engine.value==='neural',force,mode.value==='independent',useModel?noteInstrument:null,noteEngine.value)
-      if(session!==current){text('analysisStatus','Project changed. Reopen Analyze.');return}
-      session.analysis=response.data
-      updateMusicSelection()
-      source.value=track.value
-      const index=session.tracks.findIndex(t=>t.id===track.value)
-      revealTrack(index)
-      foldRows()
-      selectTrack(index)
-      draw()
-      dialog.close()
-      text('message',response.cached?'Loaded saved analysis':force?'Reanalysis complete':'Analysis saved locally')
-    }catch(e){text('analysisStatus',String(e))}
-    finally{
-      fields.disabled=input('analysisClose').disabled=false
-      el('analysisCancel').hidden=true
-      el('analysisRun').hidden=false
+      const task=api.analyze_track(project,id,selected,overrides,mode.value==='project',engine.value==='neural',force,mode.value==='independent',useModel?noteInstrument:null,noteEngine.value)
+      pending=task
+      const response=await task
+      if(session.project===project&&session.tracks.some(t=>t.id===id)){
+        const current=source.value
+        const follow=before.selected===selectedId&&current===before.source&&before.sheet===!el('sheetPanel').hidden
+        session.analysis=response.data
+        updateMusicSelection()
+        if(follow)source.value=id
+        else if(response.data[current])source.value=current
+        draw()
+      }
+      text('message',(response.cached?'Loaded saved analysis for ':'Analysis complete for ')+name)
+    }catch(e){
+      if(cancel.disabled)text('message','Analysis cancelled')
+      else error(e)
+    }finally{
+      clearInterval(timer)
+      pending=null
+      analyzing=false
+      el('analysisJob').hidden=true
+      input('analyze').disabled=separating||!session.length
     }
   }
 }

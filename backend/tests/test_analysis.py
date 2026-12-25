@@ -122,6 +122,21 @@ class AnalysisPersistence(unittest.TestCase):
                 bridge = SimpleNamespace(_library=lib, _commands=Lock(), _key=key,
                                          _ids=[first, second], _analysis_worker=None)
                 tasks = ["tempo", "notes"]
+                def switch_during_analysis():
+                    self.assertFalse(bridge._commands.locked())
+                    with self.assertRaisesRegex(ValueError, "in progress"):
+                        analysis.run(bridge, key, second, tasks, {}, False)
+                    bridge._key, bridge._ids = lib.create("other"), []
+                    return '{"notes":[]}', ""
+
+                with patch("analysis.subprocess.Popen") as worker:
+                    worker.return_value.communicate.side_effect = switch_during_analysis
+                    worker.return_value.returncode = 0
+                    analysis.run(bridge, key, first, ["notes"], {}, False)
+                    self.assertIsNone(bridge._analysis_worker)
+                    self.assertIn(first, analysis.view(lib.db, key))
+                    self.assertFalse(analysis.view(lib.db, bridge._key))
+                    bridge._key, bridge._ids = key, [first, second]
                 result = analysis.run(bridge, key, first, tasks, {"bpm":120}, True)
                 self.assertFalse(result["cached"])
                 with patch("analysis.subprocess.Popen", side_effect=AssertionError):

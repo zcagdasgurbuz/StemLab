@@ -6,7 +6,7 @@ import wave
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from storage import Library
-from storage_usage import inventory, cleanup, identity
+from storage_usage import inventory, cleanup, identity, trash_plan, purge_trash
 from history import History
 from track_edits import edit_tracks
 
@@ -72,6 +72,46 @@ class StorageUsageTests(unittest.TestCase):
         self.assertIn("Removed tracks", [a["status"] for a in inventory(self.lib)["assets"]])
         with self.assertRaises(ValueError):
             cleanup(self.lib, self.preview)
+
+    def test_purge_keeps_shared_audio_and_unrelated_orphans(self):
+        other = self.lib.create("Other")
+        self.lib.add(other, [self.source])
+        orphan, _ = self.orphan()
+        edit_tracks(self.lib, self.key, [self.track], "edit", "Color", "#112233")
+        edit_tracks(self.lib, self.key, [self.track], "remove")
+        self.lib.set_deleted(self.key, True)
+        preview, _ = trash_plan(self.lib, self.key)
+        self.assertEqual(preview["size"], 0)
+        purge_trash(self.lib, self.key, preview)
+        self.assertFalse(self.lib.trash())
+        self.assertTrue(self.path.exists() and orphan.exists())
+        self.assertEqual(self.lib.tracks(other)[0]["digest"], self.digest)
+        self.assertFalse(list(self.lib.db.execute("PRAGMA foreign_key_check")))
+
+    def test_empty_trash_counts_once_and_rechecks_preview(self):
+        other = self.lib.create("Other")
+        self.lib.add(other, [self.source])
+        self.lib.set_deleted(self.key, True)
+        preview, _ = trash_plan(self.lib, None)
+        self.lib.set_deleted(other, True)
+        with self.assertRaises(ValueError):
+            purge_trash(self.lib, None, preview)
+        self.assertEqual(len(self.lib.trash()), 2)
+        preview, _ = trash_plan(self.lib, None)
+        self.assertEqual(preview["size"], self.size)
+        self.assertEqual(purge_trash(self.lib, None, preview), dict(removed=self.size, failed=0))
+        self.assertFalse(self.path.exists())
+        self.assertTrue(self.source.exists())
+        self.assertFalse(self.lib.trash())
+
+    def test_restored_project_cannot_be_purged(self):
+        self.lib.set_deleted(self.key, True)
+        preview, _ = trash_plan(self.lib, self.key)
+        self.lib.set_deleted(self.key, False)
+        with self.assertRaises(ValueError):
+            purge_trash(self.lib, self.key, preview)
+        self.assertTrue(self.path.exists())
+        self.assertEqual(len(self.lib.tracks(self.key)), 1)
 
     def orphan(self):
         with wave.open(str(self.source), "wb") as stream:

@@ -27,11 +27,18 @@
     <div id="audioBreakdown" aria-label="Audio storage breakdown"></div>
     <div id="usageSavings"></div>
     <div class="line" id="usageReview"><span id="unusedSize"></span><span class="space"></span><button id="reviewUnused">Review unused files</button></div>
-    <div class="line" id="usageTabs"><button id="usageProjects">Projects</button><button id="usageAssets">Audio files</button></div>
+    <div class="line" id="usageTabs"><button id="usageProjects">Projects</button><button id="usageAssets">Audio files</button><span class="space"></span><button id="emptyTrash">Empty Trash</button></div>
     <input id="usageFilter" type="search" placeholder="Search names, projects or status" aria-label="Search audio files" hidden>
     <small id="usageNote"></small>
     <div id="usageRows"></div>
   </div>
+</dialog>
+<dialog id="purgePanel" aria-labelledby="purgeTitle">
+  <strong id="purgeTitle"></strong>
+  <p id="purgeProjects"></p>
+  <p id="purgeSize"></p>
+  <p>All tracks, removed tracks and edit history for these projects will be permanently deleted. Shared files used by other projects and external originals stay in place. This cannot be undone.</p>
+  <div class="line"><span class="space"></span><button id="purgeCancel" autofocus>Cancel</button><button id="purgeConfirm">Delete permanently</button></div>
 </dialog>
 <dialog id="cleanupPanel" aria-labelledby="cleanupTitle">
   <strong id="cleanupTitle">Remove unused files?</strong>

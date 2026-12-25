@@ -61,7 +61,7 @@ def inventory(lib):
     # Every persisted track, including tombstones, protects its audio.
     # Undo and redo only reactivate existing rows.
     rows = lib.db.execute("SELECT project_id, digest, name, removed_at FROM tracks")
-    projects = {key: dict(name=name, trash=deleted is not None, size=0, shared=0, tracks=0, removed=0)
+    projects = {key: dict(id=key, name=name, trash=deleted is not None, size=0, shared=0, tracks=0, removed=0)
                 for key, name, deleted in lib.db.execute("SELECT id,name,archived_at FROM projects ORDER BY name")}
     owners = defaultdict(set)
     labels = defaultdict(set)
@@ -95,7 +95,7 @@ def inventory(lib):
         else:
             status = "Removed tracks" if keys else "Unused"
         assets.append(dict(digest=digest, size=size, names=sorted(labels[digest]),
-                           projects=sorted(projects[k]["name"] for k in keys),
+                           projects=sorted(projects[k]["name"] for k in keys), owners=sorted(keys),
                            status=status, copies=uses[digest], stamp=identity(path)))
     assets.sort(key=lambda a: (-a["size"], a["digest"]))
     staging = [dict(digest=p.name, size=p.stat().st_size, stamp=identity(p),
@@ -120,6 +120,41 @@ def cleanup(lib, preview):
     current = {a["digest"]: a["stamp"] for a in candidates}
     if not current or current != preview:
         raise ValueError("Storage changed. Refresh and review unused audio again.")
+    return remove_verified(lib, candidates)
+
+
+def trash_plan(lib, key):
+    """Compute the union for Empty Trash, counting shared files only once."""
+    usage = inventory(lib)
+    projects = [p for p in usage["projects"] if p["trash"] and (key is None or p["id"] == key)]
+    if not projects:
+        raise ValueError("Project is no longer in Trash. Refresh Storage.")
+    selected = {p["id"] for p in projects}
+    files = [a for a in usage["assets"] if a["owners"] and set(a["owners"]) <= selected]
+    return dict(projects=projects, files={a["digest"]: a["stamp"] for a in files},
+                size=sum(a["size"] for a in files)), files
+
+
+def purge_trash(lib, key, preview):
+    # Commit references first. Interrupted file removal leaves collectible orphans.
+    db = lib.db
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        plan, candidates = trash_plan(lib, key)
+        if preview != plan:
+            raise ValueError("Trash changed. Review the deletion again.")
+        for project in plan["projects"]:
+            args = (project["id"],)
+            db.execute("DELETE FROM track_colors WHERE track_id IN (SELECT id FROM tracks WHERE project_id=?)", args)
+            for table in ("track_groups", "operation_tracks", "operations", "tracks"):
+                db.execute(f"DELETE FROM {table} WHERE project_id=?", args)
+            db.execute("DELETE FROM projects WHERE id=? AND archived_at IS NOT NULL", args)
+            db.execute("INSERT OR IGNORE INTO deleted_imports VALUES (?)", args)
+        db.executemany("DELETE FROM assets WHERE digest=?", [(a["digest"],) for a in candidates])
+    return remove_verified(lib, candidates)
+
+
+def remove_verified(lib, candidates):
     removed = failed = 0
     for item in candidates:
         digest, size = item["digest"], item["size"]

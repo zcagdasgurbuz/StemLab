@@ -75,7 +75,8 @@ class Bridge:
         for path in (ROOT / "Projects").glob("*.json"):
             if len(path.stem) != 32 or not all(c in "0123456789abcdef" for c in path.stem):
                 continue
-            if self._library.db.execute("SELECT 1 FROM projects WHERE id=?", (path.stem,)).fetchone():
+            if self._library.db.execute("SELECT 1 FROM projects WHERE id=? UNION ALL SELECT 1 FROM deleted_imports WHERE id=?",
+                                        (path.stem, path.stem)).fetchone():
                 continue
             try:
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -255,6 +256,19 @@ class Bridge:
         with self._commands:
             self._idle()
             return storage_usage.report(self._library)
+
+    def trash_preview(self, key):
+        with self._commands:
+            self._idle()
+            return storage_usage.trash_plan(self._library, key)[0]
+
+    def trash_delete(self, key, preview):
+        with self._commands:
+            self._idle()
+            result = storage_usage.purge_trash(self._library, key, preview)
+            for project in preview["projects"]:
+                self._histories.pop(project["id"], None)
+            return dict(**result, lists=self._lists())
 
     def storage_cleanup(self, preview):
         with self._commands:

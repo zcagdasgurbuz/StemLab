@@ -1,7 +1,8 @@
 type AudioAsset = {digest:string,stamp:string,size:number,names:string[],projects:string[],copies:number,status:string}
+type TrashPlan = {projects:StorageReport['projects'],files:Record<string,string>,size:number}
 type StorageReport = {
   audio:number,models:number,cache:number,saved:number,missing:number,assets:AudioAsset[],staging:Pick<AudioAsset,"digest"|"stamp"|"names"|"size">[],
-  projects:{name:string,trash:boolean,size:number,shared:number,tracks:number,removed:number}[]
+  projects:{id:string,name:string,trash:boolean,size:number,shared:number,tracks:number,removed:number}[]
 }
 
 function readableSize(n:number){
@@ -26,9 +27,59 @@ function bindStorage(){
     label.append(sub)
     line.append(label,value)
     el(target).append(line)
+    return line
+  }
+  const purge=el('purgePanel') as HTMLDialogElement
+  const trash=el('confirmTrash') as HTMLDialogElement
+  el('purgeCancel').onclick=()=>purge.close()
+  el('emptyTrash').onclick=()=>previewTrash(null)
+  function action(line:HTMLElement,title:string,run:()=>void){
+    const button=document.createElement('button')
+    button.textContent=title
+    button.onclick=run
+    line.append(button)
+  }
+  async function moveProject(id:string,restore:boolean){
+    panel.inert=true
+    try{
+      const ok=await openSession(restore?'restore':'trash',id)
+      await scan(ok?(restore?'Project restored.':'Project moved to Trash.'):el('libraryNote').textContent||'Project unchanged.')
+    }finally{panel.inert=false}
+  }
+  async function previewTrash(key:string|null){
+    panel.inert=true
+    try{
+      const plan=await api.trash_preview(key)
+      text('purgeTitle',key?'Delete project permanently?':'Empty Trash?')
+      text('purgeProjects',plan.projects.map(p=>p.name).join(', '))
+      const n=Object.keys(plan.files).length
+      text('purgeSize',readableSize(plan.size)+' to reclaim from '+n+(n===1?' audio file.':' audio files.'))
+      el('purgeConfirm').onclick=async()=>{
+        purge.close()
+        panel.inert=true
+        busy=true
+        text('storageMessage','Deleting and verifying files…')
+        try{
+          const result=await api.trash_delete(key,plan)
+          session={...session,...result.lists}
+          navigation(session)
+          await scan('Deleted '+plan.projects.length+(plan.projects.length===1?' project.':' projects.')+
+            ' Freed '+readableSize(result.removed)+'.'+(result.failed?' Skipped files · '+result.failed+'. Review unused files.':''))
+        }catch(e){await scan(String(e))}
+        finally{
+          panel.inert=false
+          busy=false
+          if(closing)requestClose()
+        }
+      }
+      purge.showModal()
+      el('purgeCancel').focus()
+    }catch(e){text('storageMessage',String(e))}
+    finally{panel.inert=false}
   }
   function showList(){
     filter.hidden=!files
+    el('emptyTrash').hidden=files||!data.projects.some(p=>p.trash)
     el('usageProjects').classList.toggle('on',!files)
     el('usageAssets').classList.toggle('on',files)
     el('usageRows').replaceChildren()
@@ -42,8 +93,21 @@ function bindStorage(){
       }
     }else{
       text('usageNote','Each project includes its shared files and removed tracks. The total counts each file once.')
-      for(const p of data.projects)row('usageRows',p.name,
+      for(const p of data.projects){
+        const line=row('usageRows',p.name,
         (p.trash?'Trash · ':'')+p.tracks+(p.tracks===1?' track':' tracks')+(p.removed?' · '+p.removed+' removed':'')+(p.shared?' · '+readableSize(p.shared)+' shared':''),p.size)
+        line.classList.add('storageProject')
+        if(p.trash){
+          action(line,'Restore',()=>moveProject(p.id,true))
+          action(line,'Delete forever',()=>previewTrash(p.id))
+        }else{
+          action(line,'Move to Trash',()=>{
+            text('trashName',p.name)
+            el('trashProject').onclick=()=>{trash.close();moveProject(p.id,false)}
+            trash.showModal()
+          })
+        }
+      }
     }
     if(!el('usageRows').children.length)text('usageRows',files?'No matching audio files.':'No projects yet.')
   }

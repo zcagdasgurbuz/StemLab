@@ -218,4 +218,12 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #usageFilter{display:block;width:100%;border:1px solid #39404a;padding:9px;border-radius:7px;background:#10151a;color:white;margin-bottom:8px}
 #usageRows,#cleanupRows{margin-top:8px;max-height:32vh;overflow:auto;user-select:text}
 #usageRows span,#cleanupRows span{white-space:nowrap;font-variant-numeric:tabular-nums}
-#cleanupConfirm{color:#ffb6ac;background:#48292b;border-color:#754044}
+#storagePanel{width:min(690px,92vw)}
+.storageProject>div{flex:1}
+.storageProject button{padding:0 9px}
+#purgePanel{width:440px;max-height:85vh;overflow:auto}
+#purgeProjects{overflow-wrap:anywhere;font-weight:600}
+#purgeSize{color:var(--mint)}
+#purgePanel p{line-height:1.5}
+#emptyTrash,.storageProject button:nth-of-type(2){color:#ffb6ac}
+#purgeConfirm,#cleanupConfirm{color:#ffb6ac;background:#48292b;border-color:#754044}

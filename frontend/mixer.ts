@@ -6,6 +6,8 @@ type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:n
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
+  trash_preview(key:string|null):Promise<TrashPlan>
+  trash_delete(key:string|null,preview:TrashPlan):Promise<{removed:number,failed:number,lists:Lists}>
   storage_report():Promise<StorageReport>
   storage_cleanup(preview:Record<string,string>):Promise<{removed:number,failed:number}>
   track_edit(key:string,ids:string[],action:string,name:string,color:string|null,levels:boolean):Promise<{session:Session,selected:string|null}>
@@ -547,6 +549,7 @@ async function openSession(action:string,value=''){
       text('libraryNote',action==='trash'?'Moved to Trash.':'Restored to Projects.')
     }
     savedStatus()
+    return true
   }catch(e){
     if(managing)text('libraryNote',String(e))
     else error(e)

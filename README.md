@@ -61,6 +61,8 @@ Move up and Move down swap whole branches at the same level. Drag the grip to pl
 
 Open **Storage** to see managed audio, models and cache sizes. Project sizes include removed tracks and count each shared file once per project. The library total counts each stored file once. Savings compare visible track copies across all projects, including Trash, against their unique audio size.
 
+In **Storage → Projects**, use **Move to Trash** or **Restore** for reversible changes. **Delete forever** removes one trashed project and **Empty Trash** removes all trashed projects. Both preview the unique audio bytes that would be freed before confirmation. Files still referenced by another project stay in the library. Permanent deletion includes removed tracks and cannot be undone.
+
 **Review unused files** previews unreferenced audio objects and abandoned import files. Confirming permanently removes verified candidates after a fresh scan. Removed tracks, archived projects, exports, model files and original imports outside the library are unaffected. Installed runtimes and external folders are excluded from the totals.
 
 By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY before launch to choose another folder. Close the app before backing up stemlab.db and objects together. Only one window can write a library at a time. The Git repository excludes library data. See the [storage design](docs/decisions/002-project-storage.md).

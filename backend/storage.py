@@ -46,6 +46,8 @@ class Library:
                 track_id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL, group_id TEXT,
                 FOREIGN KEY(project_id,track_id) REFERENCES tracks(project_id,id),
                 FOREIGN KEY(project_id,group_id) REFERENCES tracks(project_id,id))""")
+            # A deleted imported project must not reappear from its legacy manifest.
+            self.db.execute("CREATE TABLE IF NOT EXISTS deleted_imports(id TEXT PRIMARY KEY)")
             self.db.execute("""CREATE TABLE IF NOT EXISTS track_colors(
                 track_id TEXT PRIMARY KEY REFERENCES tracks(id), color TEXT NOT NULL)""")
         except Exception:

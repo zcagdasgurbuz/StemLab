@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+from processors import WPE_ID, describe, shapes
 
 INTERSECT = Path(os.environ.get("APPDATA", ".")) / "INTERSECT"
 
@@ -12,15 +13,15 @@ def parse_model(record, folder, source):
     runtime = record["runtime"]
     artifact = record["artifacts"]
     name = artifact["release_asset_name"]
-    if not isinstance(key, str) or not key or not re.fullmatch(r"[\w .()-]+\.onnx", name):
+    if not isinstance(key, str) or not key or key == WPE_ID or not re.fullmatch(r"[\w .()-]+\.onnx", name):
         raise ValueError("Invalid model ID or ONNX filename")
     path = (folder / name).resolve()
     if path.parent != folder.resolve() or not path.is_file():
         return None
     if not re.fullmatch("[0-9a-f]{64}", artifact["sha256"]["onnx"]):
         raise ValueError("Missing ONNX SHA-256")
-    if (runtime["engine"] != "onnxruntime" or runtime["kind"] != "waveform"
-            or runtime["channels"] != 2 or runtime["sample_rate_hz"] != 44100
+    if (runtime["engine"] != "onnxruntime" or runtime["kind"] not in ("waveform", "mdx")
+            or type(runtime["channels"]) is not int or runtime["channels"] not in (1, 2) or runtime["sample_rate_hz"] != 44100
             or runtime.get("recommended_overlap_ratio", .5) != .5):
         raise ValueError("Unsupported audio format or preprocessing")
     chunk = runtime["chunk_size_samples"]
@@ -31,7 +32,8 @@ def parse_model(record, folder, source):
             or not all(isinstance(s, str) and s for s in stems)
             or not all(isinstance(runtime[k], str) and runtime[k] for k in ("input_name", "output_name"))):
         raise ValueError("Invalid waveform configuration")
-    return dict(id=key, name=str(record.get("name") or key), source=source,
+    shapes(runtime, len(stems))
+    return dict(**describe(record, stems), id=key, name=str(record.get("name") or key), source=source,
                 stems=stems, size=path.stat().st_size, path=path, record=record)
 
 
@@ -68,6 +70,8 @@ def discover(local, shared=None, extra=()):
                 continue
             for record in records:
                 try:
+                    if not isinstance(record, dict) or not isinstance(record.get("runtime"), dict):
+                        raise ValueError("Expected a model with a runtime")
                     if isinstance(record,dict) and isinstance(record.get("artifacts"),dict):
                         filename = record["artifacts"].get("release_asset_name")
                         if isinstance(filename,str):

@@ -1,5 +1,7 @@
 """Own the worker lifetime separately from playback and SQLite."""
 import json
+import hashlib
+from processors import BUILTIN, WPE_ID, options
 from pathlib import Path
 import shutil
 import subprocess
@@ -105,11 +107,21 @@ class ModelManager:
         if not self.worker or not self.checks:
             self.checks = diagnostics()
         self.choices = {k:v for k,v in LABELS.items() if self.checks.get(k)=="Ready"}
-        models = [dict(id=m["id"], name=m["name"], source=m["source"], stems=m["stems"],
-                       size=m["size"], location=str(m["path"])) for m in items.values()]
+        models = []
+        devices = dict(self.choices)
+        devices["local"] = "CPU · Built-in processing"
+        for m in [*items.values(), BUILTIN]:
+            rt = m["record"]["runtime"]
+            info = {k: m[k] for k in ("id", "name", "source", "stems", "size", "category",
+                                      "description", "architecture", "defaults", "tags", "license")}
+            builtin = m["id"] == WPE_ID
+            models.append(dict(**info, location="" if builtin else str(m["path"]),
+                               devices=[d for d in devices if d in m["devices"]],
+                               params=options(m, {}), engine=rt["engine"], channels=rt["channels"],
+                               rate=rt["sample_rate_hz"]))
         missing = [r["name"] for r in DOWNLOADS if r["model_id"] not in items]
         shared = INTERSECT / "models"
-        return dict(models=models, warnings=warnings, devices=self.choices,
+        return dict(models=models, warnings=warnings, devices=devices,
                     checks=[dict(name=LABELS[k], result=v) for k,v in self.checks.items()],
                     folder=str(self.local), extra=list(map(str,self.extra)),
                     shared=str(shared) if shared.is_dir() else None, missing=missing)
@@ -118,8 +130,9 @@ class ModelManager:
         with self.lock:
             if self.closed or self.worker:
                 raise RuntimeError("Unload the current model first.")
-            item = discover(self.local, extra=self.extra)[0].get(key)
-            if device not in (self.choices or {}) or not item:
+            builtin = key == WPE_ID
+            item = BUILTIN if builtin else discover(self.local, extra=self.extra)[0].get(key)
+            if not item or device not in item["devices"] or (not builtin and device not in (self.choices or {})):
                 raise ValueError("Refresh the model list and choose a valid model and device.")
             worker = subprocess.Popen(
                 [sys.executable, "-X", "utf8", str(Path(__file__).with_name("model_worker.py")),
@@ -158,19 +171,24 @@ class ModelManager:
                 self.state = dict(status="Error", error=error or f"Model worker exited ({code})")
                 self._arm_idle()
 
-    def submit(self, source, destination, names):
+    def submit(self, source, destination, names, params=None):
         with self.lock:
             if self.state["status"] != "Loaded":
                 raise ValueError("Load a model before separating.")
             if not isinstance(names, list) or not names or len(set(names)) != len(names) or not set(names) <= set(self.item["stems"]):
                 raise ValueError("Choose valid output stems.")
-            job = dict(source=str(source), destination=str(destination), names=names)
+            values = options(self.item, {} if params is None else params)
+            record = self.item["record"]
+            digest = (hashlib.sha256(BUILTIN["path"].read_bytes()).hexdigest()
+                      if self.item["id"] == WPE_ID else record["artifacts"]["sha256"]["onnx"])
+            job = dict(source=str(source), destination=str(destination), names=names, params=values)
             self.worker.stdin.write(json.dumps(job)+"\n")
             self.worker.stdin.flush()
             self.state.update(status="Separating", done=0, total=0)
             self._arm_idle()
             return dict(model=self.item["id"], device=self.state["device"],
-                        sha256=self.item["record"]["artifacts"]["sha256"]["onnx"],
+                        sha256=digest, params=values, engine=record["runtime"]["engine"],
+                        category=self.item.get("category", "Separation"),
                         chunk=self.item["record"]["runtime"]["chunk_size_samples"],
                         overlap=.5, stems=names)
 

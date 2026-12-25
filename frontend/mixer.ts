@@ -9,7 +9,7 @@ interface Bridge {
   track_edit(key:string,ids:string[],action:string,name:string,color:string|null,levels:boolean):Promise<{session:Session,selected:string|null}>
   export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string):Promise<string[]|null>
   reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
-  split_start(id:string,names:string[]):Promise<void>
+  split_start(id:string,names:string[],params:Record<string,number>):Promise<void>
   split_cancel():Promise<void>
   split_finish():Promise<Pick<Session,'tracks'|'settings'>>
   model_folder(index:number|null):Promise<void>
@@ -522,7 +522,7 @@ async function flush(){
 async function openSession(action:string,value=''){
   if(busy)return
   const managing=action==='trash'||action==='restore'
-  if(separating)return text(managing?'libraryNote':'message','Finish or cancel separation first.')
+  if(separating)return text(managing?'libraryNote':'message','Finish or cancel processing first.')
   if(managing)el('library').inert=true
   busy=true
   el('sidebar').inert=true
@@ -561,7 +561,7 @@ async function openSession(action:string,value=''){
 async function requestClose(){
   if(busy){closing=true;return}
   closing=false
-  if(separating&&!confirm('Cancel separation and close StemLab?'))return
+  if(separating&&!confirm('Cancel processing and close StemLab?'))return
   busy=true
   document.body.inert=true
   try{

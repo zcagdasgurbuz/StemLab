@@ -2,6 +2,7 @@
 import ctypes as c
 import hashlib
 import numpy as np
+from processors import shapes, adapt
 
 # OrtApi 24, from the bundled onnxruntime_c_api.h
 P,I,S,Z=c.c_void_p,c.c_int,c.c_char_p,c.c_size_t
@@ -26,16 +27,16 @@ def engine(m, gpu, lib, mod):
         fn.restype=P;fn.argtypes=[P,I];check(fn(opt,0))
     call(7,[P,c.c_wchar_p,P,P],env,str(mod),opt,c.byref(sess))
     call(69,[I,I,P],1,0,c.byref(mem))
-    n=m['runtime']['chunk_size_samples']
-    x=np.empty((1,2,n),'f');y=np.empty((1,len(m['runtime']['stems']),2,n),'f')
+    input_shape,output_shape=shapes(m['runtime'],len(m['runtime']['stems']))
+    x=np.empty(input_shape,'f');y=np.empty(output_shape,'f')
     def tensor(a):
         obj=P()
         call(49,[P,P,Z,P,Z,I,P],mem,a.ctypes.data,a.nbytes,(c.c_int64*a.ndim)(*a.shape),a.ndim,1,c.byref(obj))
         return obj
     ins,outs=tensor(x),tensor(y)
     def separate(chunk):
-        x[0]=chunk.T
+        x[:]=chunk
         call(9,[P,P,P,P,Z,P,Z,P],sess,None,(S*1)(m['runtime']['input_name'].encode()),c.byref(ins),1,(S*1)(m['runtime']['output_name'].encode()),1,c.byref(outs))
         if not np.isfinite(y).all():raise ValueError('Invalid model output')
-        return y[0]
-    return separate
+        return y
+    return adapt(separate, m["runtime"], len(m["runtime"]["stems"]))

@@ -287,7 +287,7 @@ class Bridge:
         if self._job:
             raise ValueError("Finish or cancel separation first.")
 
-    def split_start(self, track_id, names):
+    def split_start(self, track_id, names, params):
         with self._commands:
             self._idle()
             index = self._ids.index(track_id)
@@ -297,7 +297,7 @@ class Bridge:
             row = self._library.tracks(self._key)[index]
             tmp = tempfile.TemporaryDirectory(dir=self._library.staging)
             try:
-                metadata = self._models.submit(self._library.path(row["digest"]), tmp.name, names)
+                metadata = self._models.submit(self._library.path(row["digest"]), tmp.name, names, params)
                 self._job = (track_id, tmp, metadata)
             except Exception:
                 tmp.cleanup()
@@ -327,7 +327,7 @@ class Bridge:
                 length = len(self._mixer.tracks[self._ids.index(parent)].samples)
                 if any(len(t.samples) != length for t in tracks):
                     raise ValueError("Separated audio is out of sync.")
-                with self._histories[self._key].record(self._library, self._key, "separation"):
+                with self._histories[self._key].record(self._library, self._key, "processing"):
                     ids = self._library.save_split(self._key, parent, folder, metadata)
                 index = self._ids.index(parent)
                 name = self._mixer.tracks[index].name

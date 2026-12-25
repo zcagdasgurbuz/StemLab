@@ -1,4 +1,4 @@
-# Local separation models
+# Local audio processors
 
 Open Models in the sidebar. Choose a model and device, then Load model. Only one model is held at a time. Cancel interrupts startup. Unload exits the worker and releases its ONNX session. Settings → Unload idle model after controls how long the worker stays loaded. The default is 10 minutes. Never disables automatic unloading. The timer starts after loading, after saving a split or when changing this preference while loaded. It stops during separation. Playback and browsing model options do not reset it.
 
@@ -61,11 +61,40 @@ For any other independent model, place a trusted ONNX file and a JSON manifest i
 }
 ```
 
-The supported contract uses stereo float32 input shaped [1, 2, frames] and output shaped [1, stem count, 2, frames]. A stem can also be an object with a name field. Spectrogram models, masks and PyTorch checkpoints require separate adapters. Only use trusted files. A matching checksum verifies the file against the manifest, not the origin of either.
+### Catalog and parameters
+
+Optional top-level metadata controls category, search, supported devices and initial output selection. For example, a single-output restoration model with a dry output could add the following field.
+
+```json
+"processing": {
+  "category": "Restoration",
+  "architecture": "Waveform ONNX",
+  "description": "Reduces background noise.",
+  "tags": ["cleanup", "denoise"],
+  "defaults": ["dry"],
+  "devices": ["cpu", "dml", "cuda", "shared"],
+  "parameters": ["strength"]
+}
+```
+
+The app filters devices by runtime availability. Omit devices to allow all four ONNX providers. The optional strength parameter blends the original with a single aligned output. Manifest values are data only. New categories and compatible models need no code changes.
+
+### Tensor layouts
+
+All ONNX adapters require one float32 input and output at 44.1 kHz. Set runtime.channels to 1 or 2. Mono networks run once per stereo channel. For waveform models the default input is [1, channels, frames] and output is [1, stem count, channels, frames]. A stem can also be an object with a name field.
+
+- For a single waveform output with the same shape as the input, set runtime.output_layout to audio.
+- For mono input and output shaped [1, frames], use mono.
+- For experimental MDX complex spectrograms set runtime.kind to mdx. Supply fft_size, hop_length, frequency_bins and optional compensation in runtime. Use channels 2 and omit output_layout. The tensor layout is [1, 4, frequency_bins, chunk_size_samples / hop_length + 1] for both input and output. Channels are left real, left imaginary, right real and right imaginary. The adapter uses a centered periodic Hann window and clears the first three input bins. The first stem is the predicted waveform. An optional second stem is the input minus that prediction. Check model-specific scaling and listen before relying on this output. Tested with identity graphs only.
+- Arbitrary masks, other sample rates and PyTorch checkpoints need additional adapters. Only install trusted models. A checksum verifies file integrity against its manifest.
+
+### Built-in restoration
+
+Weighted prediction error runs on CPU using NumPy and SciPy. No model file or ONNX provider is required. The delayed stereo predictor estimates late reflections in each frequency band. The output uses an attenuation mask and retains the original phase. Prediction delay ranges from 2 to 8 hops of 512 samples. Start with the default 3 hops and 25% strength. Sustained notes may be attenuated. This is an experimental cleanup effect.
 
 ## Separating a track
 
-Select a track and click Separate in the toolbar, or choose Separate from the track menu. Search installed models by name or instrument. Unload the active model to change model or device. Load a model, choose outputs and click Separate. For large models, choose only the outputs you need. Selection limits disk and mixer memory usage. Inference still computes every output.
+Select a track and click Process in the toolbar or track menu. Search by name, task or instrument. Unload the active model to change model or device. Load a model, choose outputs and click Process. For large models, choose only the outputs you need. Selection limits disk and mixer memory usage. Inference still computes every output.
 
 The worker reads the original track before mixer controls, converts to stereo 44.1 kHz and uses 50% overlap with a periodic Hann window. Each selected output becomes an aligned float WAV in the local library. Once all outputs are saved, the source is marked Source and muted. Its new stems start unmuted with its gain, pan and solo settings. Other tracks keep their settings. If another track is soloed, clear solo to hear the new stems. Overlapping outputs can increase the level. Select just the stems you want to hear together. The project records input and output track IDs, model checksum and inference settings.
 

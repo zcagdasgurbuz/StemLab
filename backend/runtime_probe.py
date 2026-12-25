@@ -31,9 +31,9 @@ def probe():
         path = Path(tmp) / "check.onnx"
         path.write_bytes(GRAPH)
         record = dict(runtime=dict(input_name="audio", output_name="stems",
-                                   stems=["test"], chunk_size_samples=2),
+                                   stems=["test"], channels=2, chunk_size_samples=2),
                       artifacts=dict(sha256=dict(onnx=hashlib.sha256(GRAPH).hexdigest())))
-        item = dict(record=record, path=path, stems=["test"])
+        item = dict(id="runtime-check", record=record, path=path, stems=["test"])
         sample = np.array([[1,2],[3,4]], dtype="float32")
         for device, provider in [("cpu","CPUExecutionProvider"), ("dml","DmlExecutionProvider"),
                                  ("cuda","CUDAExecutionProvider"), ("shared",None)]:

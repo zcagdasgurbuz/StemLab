@@ -38,7 +38,7 @@
   </div>
 </dialog>
 <dialog id="modelPanel">
-  <div class="line"><strong>Separation models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">×</button></div>
+  <div class="line"><strong id="processHeading">Audio models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">×</button></div>
   <div id="sourceCard" hidden>
     <small id="sourceType"></small>
     <b id="sourceName"></b>
@@ -50,19 +50,26 @@
     <button data-view="setupView">Setup</button>
   </div>
   <div id="libraryView">
-  <label for="modelKey">Model</label>
-  <input id="findModel" type="search" placeholder="Find a model by name or instrument" aria-label="Search installed models">
+  <label for="category">Category</label>
+  <select id="category"></select>
+  <label for="modelKey">Model or processor</label>
+  <input id="findModel" type="search" placeholder="Search by instrument, task or model" aria-label="Search installed models">
   <select id="modelKey"></select>
+  <p id="modelDescription"></p>
   <small id="modelInfo"></small>
-  <details id="stemDetails"><summary>Output stems</summary><small id="stemNames"></small></details>
+  <details id="stemDetails"><summary>Output tracks</summary><small id="stemNames"></small></details>
   <label for="device">Run on</label>
   <select id="device"></select>
   <div class="line modelActions"><small id="loadStatus" role="status"></small><span class="space"></span><button id="release">Unload</button><button id="prepare">Load model</button></div>
+  <small id="switchHint" hidden>Unload to switch processors.</small>
   <div id="splitBox" hidden>
-    <div class="line"><b>Output stems</b><button id="allStems">All</button><button id="noStems">None</button></div>
+    <div id="parameters"></div>
+    <div id="outputPicker">
+    <div class="line"><b>Output tracks</b><button id="allStems">All</button><button id="noStems">None</button></div>
     <input id="findStem" type="search" placeholder="Filter instruments" aria-label="Filter instruments">
     <div id="choices"></div>
-    <div class="line"><small>Stems replace the source in playback.</small><span class="space"></span><button id="splitStart" disabled>Separate</button></div>
+    </div>
+    <div class="line"><small id="resultHint">Outputs replace the source in playback.</small><span class="space"></span><button id="splitStart" disabled>Process</button></div>
   </div>
   <div class="memoryBox"><small>GPU memory · All applications</small><div class="line"><small id="gpuName">GPU memory</small><span class="space"></span><small id="gpuValue"></small></div><progress id="vram" max="1" value="0"></progress></div>
   <small id="modelPath"></small>
@@ -149,7 +156,7 @@
   <span class="space"></span>
   <small id="selection"></small>
   <button id="merge" hidden>Merge</button>
-  <button id="separate" disabled>Separate</button>
+  <button id="separate" disabled>Process</button>
   <button id="export" title="Export a mix or selection. Ctrl-click tracks to select more than one.">Export</button>
 </section>
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
@@ -170,7 +177,7 @@
  <button id="duplicate">Duplicate</button>
  <button id="menuMerge">Merge selected…</button>
  <button id="menuExport">Export…</button>
- <button id="menuSeparate">Separate…</button>
+ <button id="menuSeparate">Process…</button>
  <button id="resetTrack">Reset gain and pan</button>
  <hr>
  <button id="moveUp">Move up</button>

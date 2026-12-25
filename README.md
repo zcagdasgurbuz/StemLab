@@ -49,6 +49,10 @@ The first three options include muted tracks. Combining sources with their stems
 
 All exports are stereo at 44.1 kHz. Choose WAV (16-bit or 24-bit PCM, 32-bit float), FLAC (16-bit or 24-bit), or MP3 (128, 192, 256 or 320 kbps CBR). Selected audio above full scale needs lower levels or float WAV. The last folder is remembered and filename collisions get numbered suffixes.
 
+### Reduce reverb
+
+Select a track and open **Process → Restoration → Reduce reverb**. Unload any previously loaded model first. Click **Prepare**, start at 25% strength, then click **Process**. The new Dry track is a child of the original. This local CPU effect estimates late reflections with weighted prediction error. Check the sustain and compare at matched loudness before keeping it.
+
 ### Track groups
 
 Each separation puts new tracks directly under its source. Older projects group existing stems by their recorded source when opened. The small label above a nested track names its current group. Click the count to collapse or expand that branch. Hidden tracks keep playing.
@@ -67,7 +71,7 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Models
 
-The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. Select a track and click Separate in the toolbar, or choose Separate from its right-click menu. Check the track number, name and parent above the model choices. Pick the outputs to keep. On success the source is muted and the new stems take its place in playback. You can split those tracks again. Settings → Unload idle model after defaults to 10 minutes. Select Never to keep it loaded.
+The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. Select a track and click Process in the toolbar or its right-click menu. Choose Separation for stems or Restoration for cleanup. Check the track number, name and parent above the model choices. Pick the outputs to keep. On success the source is muted and the new stems take its place in playback. You can split those tracks again. Settings → Unload idle model after defaults to 10 minutes. Select Never to keep it loaded.
 
 ## Verify
 

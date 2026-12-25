@@ -6,9 +6,14 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_registry import discover, runtime_path
+from processors import BUILTIN, WPE_ID, options, shapes, adapt, wpe
 
 
 def load(item, device):
+    rt = item["record"]["runtime"]
+    count = len(item["stems"])
+    if item["id"] == WPE_ID:
+        return None
     if device == "shared":
         from onnx_engine import engine
         return engine(item["record"], True, runtime_path(), item["path"])
@@ -30,25 +35,29 @@ def load(item, device):
     session.disable_fallback()
     if session.get_providers()[0] != provider:
         raise RuntimeError("The selected device failed to initialize.")
-    rt = item["record"]["runtime"]
+    ins, outs = shapes(rt, count)
     for nodes, name, expected in [
-        (session.get_inputs(), rt["input_name"], [1, 2, rt["chunk_size_samples"]]),
-        (session.get_outputs(), rt["output_name"], [1, len(item["stems"]), 2, rt["chunk_size_samples"]]),
+        (session.get_inputs(), rt["input_name"], ins),
+        (session.get_outputs(), rt["output_name"], outs),
     ]:
         if len(nodes) != 1 or nodes[0].name != name or nodes[0].type != "tensor(float)" or (
             len(nodes[0].shape) != len(expected) or any(
                 isinstance(a,int) and a != b for a,b in zip(nodes[0].shape, expected))):
             raise ValueError("ONNX inputs or outputs differ from the manifest.")
 
-    def infer(chunk):
-        return session.run([rt["output_name"]], {rt["input_name"]: chunk.T[None]})[0][0]
-    return infer
+    def run(x):
+        return session.run([rt["output_name"]], {rt["input_name"]: x})[0]
+    return adapt(run, rt, count)
 
 
 if __name__ == "__main__":
     try:
         folder, key, device = sys.argv[1:]
-        item = discover(Path(folder), shared=Path(folder))[0][key]
+        item = BUILTIN if key == WPE_ID else discover(Path(folder), shared=Path(folder))[0][key]
+        if key == WPE_ID:
+            import os
+            os.environ["OPENBLAS_NUM_THREADS"] = "1"
+            os.environ["MKL_NUM_THREADS"] = "1"
         infer = load(item, device)
         from separation import separate
         print(json.dumps({"ready": True}), flush=True)
@@ -58,7 +67,10 @@ if __name__ == "__main__":
 
         for line in sys.stdin:
             job = json.loads(line)
-            frames = separate(infer, item, job["source"], job["destination"], job["names"], progress)
+            params = options(item, job.get("params", {}))
+            process = (lambda chunk: wpe(chunk, params["delay"])) if key == WPE_ID else infer
+            frames = separate(process, item, job["source"], job["destination"], job["names"],
+                              progress, params.get("strength", 100))
             print(json.dumps(dict(frames=frames)), flush=True)
     except Exception as exc:
         print(json.dumps({"error": str(exc)[:300]}), flush=True)

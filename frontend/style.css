@@ -96,6 +96,12 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 @media(max-width:1100px){aside{width:195px}main{padding:0 14px}.strip{padding:0 12px}nav{padding:8px}#settings{padding:8px}}
 #modelPanel{width:540px;max-height:88vh;overflow:auto}
 #modelPanel label{display:block;margin:20px 0 7px;color:#c4cbd6}
+#parameters label{display:flex;align-items:center;justify-content:space-between;margin:12px 0 0}
+#parameters input{width:100%;margin:14px 0 18px;accent-color:var(--mint)}
+#parameters output{color:var(--mint)}
+#modelDescription{margin:12px 0 0}
+#resultHint{flex:1 1 190px}
+#modelInfo{line-height:1.5}
 #modelPanel select{width:100%;padding:10px;background:#232a34;color:white;border-radius:7px;border:1px solid #39404a}
 #modelInfo,#modelPath,#modelWarning:not(:empty){display:block;margin-top:12px;overflow-wrap:anywhere}
 #modelWarning{color:#fbb691}

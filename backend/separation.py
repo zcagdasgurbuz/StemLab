@@ -7,7 +7,7 @@ import soundfile as sf
 from mixer import RATE, Track
 
 
-def separate(infer, model, source, destination, names, progress):
+def separate(infer, model, source, destination, names, progress, strength=100):
     names = list(names)
     if not names or len(names) != len(set(names)):
         raise ValueError("Select at least one distinct stem.")
@@ -26,9 +26,12 @@ def separate(infer, model, source, destination, names, progress):
         tail = None
         for i in range(total):
             start = i * hop
-            output = infer(padded[start:start+n])
+            chunk = padded[start:start+n]
+            output = infer(chunk)
             if output.shape != (len(model["stems"]), 2, n):
                 raise ValueError("Unexpected waveform dimensions.")
+            if strength != 100:
+                output = chunk.T[None] + (output - chunk.T[None]) * (strength / 100)
             current = output[indices] * window
             if not np.isfinite(current).all():
                 raise ValueError("Invalid audio returned by model.")

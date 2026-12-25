@@ -2,6 +2,12 @@
   {
     "model_id": "bs-roformer-sw-6stem",
     "name": "BS RoFormer SW by jarredou",
+    "processing": {
+      "architecture": "BS RoFormer SW",
+      "category": "Separation",
+      "tags": ["instruments", "vocals", "backing"],
+      "description": "Split a full mix into six instrument and vocal tracks."
+    },
     "license": "MIT",
     "attribution": "jarredou",
     "runtime": {
@@ -34,6 +40,12 @@
   {
     "model_id": "mvsep-mega-53",
     "name": "MVSep Mega 53",
+    "processing": {
+      "architecture": "MVSep Mega",
+      "category": "Separation",
+      "tags": ["instruments", "percussion", "strings", "brass", "woodwinds"],
+      "description": "Choose individual instruments. Some outputs overlap. Select only the tracks you need."
+    },
     "license": "MIT",
     "attribution": "ZFTurbo / MVSep",
     "runtime": {

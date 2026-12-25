@@ -1,5 +1,5 @@
 type Catalog = {
-  models:{id:string,name:string,stems:string[],size:number,source:string,location:string}[]
+  models:{id:string,name:string,stems:string[],size:number,source:string,location:string,category:string,architecture:string,engine:string,description:string,tags:string[],defaults:string[],devices:string[],license:string,params:Record<string,number>,channels:number,rate:number}[]
   devices:Record<string,string>
   warnings:string[]
   folder:string
@@ -24,17 +24,21 @@ function bindModels(){
   let timer=0
   let lastMemory=0
 
+  const category=el('category') as HTMLSelectElement
+  let deviceModel=''
   const filter=el('findModel') as HTMLInputElement
   function listModels(previous:string){
-    const terms=filter.value.toLowerCase().trim().split(/\s+/)
+    const normalize=(s:string)=>s.toLowerCase().replaceAll('-',' ').replaceAll('_',' ')
+    const terms=normalize(filter.value).trim().split(/\s+/)
     const matches=catalog.models.filter(m=>{
-      const label=[m.name,...m.stems].join(' ').toLowerCase().replaceAll('-',' ')
-      return terms.every(t=>label.includes(t.replaceAll('-',' ')))
+      if(category.value&&category.value!==m.category)return false
+      const label=normalize([m.name,m.category,m.architecture,m.engine,...m.tags,...m.stems].join(' '))
+      return terms.every(t=>label.includes(t))
     })
     key.replaceChildren(...matches.map(m=>new Option(m.name,m.id)))
     if(matches.some(m=>m.id===previous))key.value=previous
   }
-  filter.oninput=()=>{
+  filter.oninput=category.onchange=()=>{
     listModels(key.value)
     prepare.disabled=!key.value||!device.value
     details()
@@ -49,11 +53,30 @@ function bindModels(){
   function count(){
     const n=selected().length
     start.disabled=!ready||!n||separating
-    start.textContent=n?'Separate ('+n+')':'Separate'
+    start.textContent=el('outputPicker').hidden?'Process':n?'Process ('+n+')':'Process'
   }
   function choices(item:Catalog['models'][number]){
     if(rendered===item.id)return
     rendered=item.id
+    el('outputPicker').hidden=item.stems.length===1
+    text('resultHint',item.stems.length===1?'Adds a new track and mutes the source.':'Outputs replace the source in playback.')
+    el('parameters').replaceChildren()
+    for(const [param,value] of Object.entries(item.params)){
+      const input=document.createElement('input'),label=document.createElement('label'),out=document.createElement('output')
+      input.type='range'
+      input.id='param-'+param
+      input.name=param
+      label.htmlFor=input.id
+      label.textContent=param==='delay'?'Prediction delay':'Strength'
+      input.min=param==='delay'?'2':'0'
+      input.max=param==='delay'?'8':'100'
+      input.value=String(value)
+      const display=()=>{out.value=param==='delay'?Math.round(Number(input.value)*512000/item.rate)+' ms':input.value+'%'}
+      input.oninput=display
+      display()
+      label.append(out)
+      el('parameters').append(label,input)
+    }
     search.value=''
     el('choices').replaceChildren()
     for(const name of item.stems){
@@ -61,7 +84,7 @@ function bindModels(){
       const box=document.createElement('input')
       box.type='checkbox'
       box.value=name
-      box.checked=item.stems.length<=6
+      box.checked=item.stems.length===1||item.defaults.includes(name)
       box.onchange=count
       label.append(box,name.replaceAll('-',' '))
       el('choices').append(label)
@@ -76,10 +99,22 @@ function bindModels(){
   }
   function details(){
     const item=catalog.models.find(m=>m.id===key.value)
+    if(deviceModel!==key.value){
+      deviceModel=key.value
+      const old=device.value
+      device.replaceChildren(...(item?.devices||[]).map(d=>new Option(catalog.devices[d],d)))
+      if(item?.devices.includes(old))device.value=old
+    }
+    prepare.disabled=ready||loading||!item||!device.value
+    text('modelDescription',item?.description||'')
     text('modelInfo',item?
-      [item.source,item.stems.length+' stems',Math.round(item.size/1048576)+' MiB on disk'].join(' · '):
-      filter.value?'No matching models.':'No compatible models found.')
+      [item.source,item.engine==='wpe'?'Local DSP':'ONNX',item.architecture,
+       item.channels===1?'Mono per channel':'Stereo',item.rate/1000+' kHz',
+       item.size?Math.round(item.size/1048576)+' MiB':'',item.license].filter(Boolean).join(' · '):
+      'No matching models.')
+    text('prepare',item?.engine==='wpe'?'Prepare':'Load model')
     text('modelPath',item?.location||'')
+    el('setupPrompt').hidden=!item||!!device.value
     el('stemDetails').hidden=!item||source>=0
     el('splitBox').hidden=!item||source<0
     if(item&&source>=0)choices(item)
@@ -91,19 +126,20 @@ function bindModels(){
     loading=state.status==='Loading'
     const active=loading||ready||separating
     if(state.key)key.value=state.key
+    details()
     if(state.device)device.value=state.device
-    filter.disabled=key.disabled=device.disabled=active
+    category.disabled=filter.disabled=key.disabled=device.disabled=active
     prepare.disabled=active||!key.value||!device.value
     release.disabled=!active
     refresh.disabled=active
     add.disabled=active
     el('folders').querySelectorAll('button').forEach(b=>b.disabled=active)
     text('folderHint',active?'Unload the model to edit folders.':'Only the selected folders are scanned, excluding subfolders.')
-    el('setupPrompt').hidden=!!key.value&&!!device.value&&!state.error
+    if(state.error)el('setupPrompt').hidden=false
     text('release',loading?'Cancel':'Unload')
     text('loadStatus',state.error||state.status)
+    el('switchHint').hidden=!ready
     el('loadedDot').hidden=!active
-    details()
   }
   async function memory(){
     const meter=el('vram') as HTMLProgressElement
@@ -190,7 +226,7 @@ function bindModels(){
     start.disabled=true
     add.disabled=true
     el('folders').querySelectorAll('button').forEach(b=>b.disabled=true)
-    filter.disabled=refresh.disabled=prepare.disabled=release.disabled=key.disabled=device.disabled=true
+    category.disabled=filter.disabled=refresh.disabled=prepare.disabled=release.disabled=key.disabled=device.disabled=true
     text('loadStatus',action==='refresh'?'Scanning…':action==='load'?'Loading…':'Unloading…')
     try{
       if(action==='refresh'){
@@ -198,10 +234,12 @@ function bindModels(){
         if(folder!==undefined)await api.model_folder(folder)
         catalog=await api.model_catalog()
         filter.value=''
+        category.replaceChildren(new Option('All categories',''),...Array.from(new Set(catalog.models.map(m=>m.category))).sort().map(c=>new Option(c,c)))
+        deviceModel=''
         listModels(oldKey)
-        device.replaceChildren(...Object.entries(catalog.devices).map(([k,v])=>new Option(v,k)))
-        if(oldDevice in catalog.devices)device.value=oldDevice
-        text('modelWarning',catalog.warnings.join(' · ')||(!device.value?'No ONNX runtime found.':''))
+        details()
+        if(Array.from(device.options).some(o=>o.value===oldDevice))device.value=oldDevice
+        text('modelWarning',catalog.warnings.join(' · '))
         setup()
       }else if(action==='load'){
         await api.model_load(key.value,device.value)
@@ -225,16 +263,17 @@ function bindModels(){
   add.onclick=()=>change('refresh',null)
   key.onchange=details
   selectSource=i=>{
-    if(separating)return error('Finish or cancel separation first.')
+    if(separating)return error('Finish or cancel processing first.')
     if(busy||updating)return
     source=i
+    text('processHeading',i<0?'Audio models':'Process track')
     rendered=''
     el('sourceCard').hidden=i<0
     if(i>=0){
       const track=session.tracks[i]
-      text('sourceType','Separating · Track '+(i+1)+' · '+(track.parent?'Stem':track.kind==='merge'?'Merged track':track.kind==='duplicate'?'Copy':'Source'))
+      text('sourceType','Track '+(i+1)+' · '+(track.parent?'Stem':track.kind==='merge'?'Merged track':track.kind==='duplicate'?'Copy':'Source'))
       text('sourceName',track.name)
-      text('sourceParent',track.parent?'Separated from '+track.parent:'')
+      text('sourceParent',track.parent?'Processed from '+track.parent:'')
     }
     el('splitBox').hidden=true
     view('libraryView')
@@ -255,11 +294,12 @@ function bindModels(){
     dialog.close()
     clearTimeout(timer)
     el('job').hidden=false
-    text('jobName','Separating '+track.name)
+    text('jobName','Processing '+track.name)
     text('jobInfo','Starting...')
     meter.removeAttribute('value')
     try{
-      await api.split_start(track.id,names)
+      const params=Object.fromEntries(Array.from(document.querySelectorAll<HTMLInputElement>('#parameters input'),input=>[input.name,Number(input.value)]))
+      await api.split_start(track.id,names,params)
       while(!cancelling){
         await new Promise(resolve=>setTimeout(resolve,350))
         if(busy||cancelling)continue
@@ -284,7 +324,7 @@ function bindModels(){
           main.scrollTop=scroll
           el("rows").children[index+1].scrollIntoView({block:"nearest"})
           state(await api.status())
-          text('message','Source muted · Added '+names.length+(names.length===1?' stem':' stems'))
+          text('message','Source muted · Added '+names.length+(names.length===1?' track':' tracks'))
           return
         }
         if(s.status!=='Separating')throw Error(s.error||'Worker stopped.')

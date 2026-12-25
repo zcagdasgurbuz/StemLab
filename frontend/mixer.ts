@@ -11,13 +11,11 @@ interface Bridge {
 const el = (id:string) => document.getElementById(id)!
 const colors = ['#a4adc1','#71e1bb','#ba9cfb','#f1b476','#83c9ff','#f58ea7']
 let api:Bridge, session:Session, banks:Setting[][], slot=0, playing=false, busy=false
-let queue = Promise.resolve(), pending=0, revision=0
+let queue = Promise.resolve(), revision=0
 const text = (id:string, value:string) => {el(id).textContent=value}
 function error(e:unknown){text('message',String(e).slice(0,160))}
 function command(action:()=>Promise<void>){
-  pending++
-  revision++
-  queue=queue.then(action).catch(error).finally(()=>{pending--})
+  queue=queue.then(action).catch(error)
 }
 function clock(s:number, decimal=false){
   const tenths=Math.floor(s*10)
@@ -35,7 +33,8 @@ function state(s:State){
 }
 function transport(play:boolean|null, frame:number|null=null){
   if(!session||busy)return
-  command(async()=>state(await api.transport(play,frame)))
+  revision++
+  command(async()=>{state(await api.transport(play,frame)); revision++})
 }
 function draw(){
   if(!session)return
@@ -145,7 +144,7 @@ async function openSession(first=false){
 }
 async function poll(){
   try{
-    if(session&&!busy&&!pending){
+    if(session&&!busy){
       const id=revision, current=session, s=await api.status()
       if(!busy&&current===session&&id===revision)state(s)
     }

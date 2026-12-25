@@ -52,10 +52,17 @@ def routing(tracks, settings):
 
 
 class Mixer:
-    def __init__(self):
+    def __init__(self, fade_frames=round(RATE * 0.005)):
         self.lock = Lock()
+        # Only the output thread updates the previous block's routing and cursor.
+        self.previous = None
+        self.expected = 0
+        self.fade = np.linspace(0, 1, fade_frames, dtype="float32")[:, None]
+        self.inverse = 1 - self.fade
+        self.tail = np.empty((fade_frames, 2), dtype="float32")
         self.tracks = []
         self.routes = []
+        self.settings = []
         self.length = self.frame = self.underruns = 0
         self.playing = False
         self.peak = 0.
@@ -65,17 +72,21 @@ class Mixer:
         routes = routing(tracks, settings)
         with self.lock:
             self.tracks, self.routes = tracks, routes
+            self.settings = [dict(s) for s in settings]
             self.length = max((len(t.samples) for t in tracks), default=0)
             self.frame = self.underruns = 0
             self.playing = False
             self.peak = 0.
 
     def mix(self, settings):
+        if settings == self.settings:
+            return
         tracks = self.tracks
         routes = routing(tracks, settings)
         with self.lock:
             if tracks is self.tracks:
                 self.routes = routes
+                self.settings = [dict(s) for s in settings]
 
     def transport(self, playing=None, frame=None):
         with self.lock:
@@ -92,16 +103,9 @@ class Mixer:
             return dict(frame=self.frame, playing=self.playing, peak=peak,
                         underruns=self.underruns)
 
-    def render(self, out, frames, timing=None, status=None):
+    def _sum(self, out, start, routes):
         out.fill(0)
-        if status and status.output_underflow:
-            self.underruns += 1
-        with self.lock:
-            if not self.playing:
-                return
-            start, routes = self.frame, self.routes
-            self.frame = min(start + frames, self.length)
-            self.playing = self.frame < self.length
+        frames = len(out)
         for data, gains in routes:
             count = min(frames, len(data)-start)
             for offset in range(0, count, len(self.scratch)):
@@ -109,6 +113,39 @@ class Mixer:
                 buf = self.scratch[:size]
                 np.multiply(data[start+offset:start+offset+size], gains, out=buf)
                 out[offset:offset+size] += buf
+
+    def render(self, out, frames, timing=None, status=None):
+        if status and status.output_underflow:
+            self.underruns += 1
+        with self.lock:
+            start = self.frame
+            routes = self.routes if self.playing else None
+            if self.playing:
+                self.frame = min(start + frames, self.length)
+                self.playing = self.frame < self.length
+
+        old = self.previous
+        if routes is None and old is None:
+            out.fill(0)
+            return
+        self._sum(out, start, routes or ())
+        # Continue the old audio at its own cursor while the new mix fades in.
+        # Complementary weights preserve unchanged signals at unity gain.
+        if routes is not old or start != self.expected:
+            n = min(frames, len(self.fade))
+            if n:
+                tail = self.tail[:n]
+                self._sum(tail, self.expected, old or ())
+                if n < len(self.fade):
+                    # Very small callback buffers still finish the ramp in one block.
+                    ramp = np.linspace(0, 1, n, dtype="float32")[:, None]
+                    np.multiply(tail, 1-ramp, out=tail)
+                    out[:n] *= ramp
+                else:
+                    tail *= self.inverse
+                    out[:n] *= self.fade
+                out[:n] += tail
+        self.previous = routes
+        self.expected = start + frames
         self.peak = max(self.peak, float(out.max()), -float(out.min()))
         np.clip(out, -1, 1, out=out)
-

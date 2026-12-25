@@ -14,7 +14,7 @@ def level(**kwargs):
 
 class MixerTest(unittest.TestCase):
     def setUp(self):
-        self.m = Mixer()
+        self.m = Mixer(fade_frames=0)  # Test the underlying unmodified sum.
         self.x = np.arange(20, dtype="float32").reshape(10, 2) / 100
         self.y = self.x[:5] * 2
         self.m.load([Track("x", self.x, []), Track("y", self.y, [])],
@@ -68,6 +68,55 @@ class MixerTest(unittest.TestCase):
         self.m.transport(True)
         np.testing.assert_equal(self.block(5000), 1)
         self.assertGreater(self.m.status()["peak"], 1)
+
+
+class LiveTransitionTest(unittest.TestCase):
+    def setUp(self):
+        self.m = Mixer()
+        data = np.full((8192, 2), .5, dtype="float32")
+        data[4096:] = -.5
+        self.m.load([Track("a", data, []), Track("b", -data, [])],
+                    [level(solo=True), level()])
+        self.m.transport(True)
+        self.start = self.block()
+
+    def block(self):
+        out = np.empty((512, 2), dtype="float32")
+        self.m.render(out, len(out))
+        return out[:, 0]
+
+    def test_live_switch(self):
+        self.m.mix([level(), level(solo=True)])
+        y = self.block()
+        self.assertEqual(y[0], self.start[-1])
+        self.assertLess(np.abs(np.diff(y)).max(), .005)
+        np.testing.assert_equal(y[220:], -.5)
+        self.assertEqual(self.m.frame, 1024)
+
+    def test_seek_and_pause(self):
+        self.m.transport(frame=4096)
+        y = self.block()
+        self.assertEqual(y[0], .5)
+        self.assertEqual(y[-1], -.5)
+        self.m.transport(False)
+        y = self.block()
+        self.assertEqual(y[0], -.5)
+        np.testing.assert_equal(y[220:], 0)
+        self.assertEqual(self.m.frame, 4608)
+        np.testing.assert_equal(self.block(), 0)
+
+    def test_identical_banks(self):
+        self.assertEqual(self.start[0], 0)
+        self.m.mix([level(solo=True), level()])
+        np.testing.assert_equal(self.block(), .5)
+
+    def test_mute_and_unmute(self):
+        self.m.mix([level(mute=True), level(mute=True)])
+        self.assertEqual(self.block()[-1], 0)
+        self.m.mix([level(solo=True), level()])
+        y = self.block()
+        self.assertEqual(y[0], 0)
+        self.assertEqual(y[-1], .5)
 
 
 if __name__ == "__main__":

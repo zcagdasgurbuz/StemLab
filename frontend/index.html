@@ -10,10 +10,35 @@
   <button id="browse"><svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>Open project</button>
   <button id="closeProject" disabled><svg viewBox="0 0 24 24"><path d="M14 5H4v14h10M10 12h11m-4-4 4 4-4 4"/></svg>Close project</button>
   <button id="models"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Models<span id="loadedDot" hidden></span></button>
+  <button id="storage"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Storage</button>
   <details open id="recents"><summary>Recent projects</summary><div id="recentList"></div></details>
  </nav>
  <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Settings</button>
 </aside>
+<dialog id="storagePanel" aria-labelledby="storageTitle">
+  <div class="line"><strong id="storageTitle">Storage</strong><span class="space"></span>
+    <button id="storageRefresh">Refresh</button><button id="storageDone">Done</button></div>
+  <p id="storageMessage" role="status"></p>
+  <div id="usageBody" hidden>
+    <div class="usageHeadline"><b id="totalSize"></b> managed storage</div>
+    <div id="usageBar" aria-hidden="true"></div>
+    <div id="usageLegend"></div>
+    <small>Includes library audio, local models, separator downloads, WebView, staging and installer cache. Excludes runtimes, exports and external folders.</small>
+    <div id="usageSavings"></div>
+    <div class="line" id="usageReview"><span id="unusedSize"></span><span class="space"></span><button id="reviewUnused">Review unused files</button></div>
+    <div class="line" id="usageTabs"><button id="usageProjects">Projects</button><button id="usageAssets">Audio files</button></div>
+    <input id="usageFilter" type="search" placeholder="Search names, projects or status" aria-label="Search audio files" hidden>
+    <small id="usageNote"></small>
+    <div id="usageRows"></div>
+  </div>
+</dialog>
+<dialog id="cleanupPanel" aria-labelledby="cleanupTitle">
+  <strong id="cleanupTitle">Remove unused files?</strong>
+  <p id="cleanupSummary"></p>
+  <div id="cleanupRows"></div>
+  <p>Only orphaned audio and abandoned imports will be deleted. Removed tracks, Trash and external originals are protected.</p>
+  <div class="line"><span class="space"></span><button id="cleanupCancel">Cancel</button><button id="cleanupConfirm">Delete permanently</button></div>
+</dialog>
 <dialog id="preferences">
   <div class="line"><strong>Settings</strong><span class="space"></span><button id="doneSettings">Done</button></div>
   <div class="preferences">

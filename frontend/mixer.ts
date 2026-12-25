@@ -6,6 +6,8 @@ type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:n
 let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
+  storage_report():Promise<StorageReport>
+  storage_cleanup(preview:Record<string,string>):Promise<{removed:number,failed:number}>
   track_edit(key:string,ids:string[],action:string,name:string,color:string|null,levels:boolean):Promise<{session:Session,selected:string|null}>
   export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string):Promise<string[]|null>
   reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
@@ -590,6 +592,7 @@ async function poll(){
 window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
   bindModels()
+  bindStorage()
   bindActions()
   const buffer=el('buffer') as HTMLSelectElement
   const prefs=el('preferences') as HTMLDialogElement

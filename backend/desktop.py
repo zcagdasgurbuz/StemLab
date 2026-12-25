@@ -14,6 +14,7 @@ from output import BUFFER_SIZES, DEFAULT_BUFFER, start_output
 import webview
 from mixer import Mixer, RATE, Track
 from storage import Library
+import storage_usage
 from history import History
 from track_edits import edit_tracks
 from render import render, export
@@ -249,6 +250,16 @@ class Bridge:
     def finish_close(self):
         self._allow_close = True
         self._window.destroy()
+
+    def storage_report(self):
+        with self._commands:
+            self._idle()
+            return storage_usage.report(self._library)
+
+    def storage_cleanup(self, preview):
+        with self._commands:
+            self._idle()
+            return storage_usage.cleanup(self._library, preview)
 
     def model_catalog(self):
         return self._models.catalog()

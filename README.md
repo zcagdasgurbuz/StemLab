@@ -59,6 +59,10 @@ Each separation puts new tracks directly under its source. Older projects group 
 
 Move up and Move down swap whole branches at the same level. Drag the grip to place a branch before or after another one at the destination level. **Nest under previous** makes the preceding sibling its group. **Move out one level** places the branch after its current group. Manual grouping preserves the original separation history shown in Separate.
 
+Open **Storage** to see managed audio, models and cache sizes. Project sizes include removed tracks and count each shared file once per project. The library total counts each stored file once. Savings compare visible track copies across all projects, including Trash, against their unique audio size.
+
+**Review unused files** previews unreferenced audio objects and abandoned import files. Confirming permanently removes verified candidates after a fresh scan. Removed tracks, archived projects, exports, model files and original imports outside the library are unaffected. Installed runtimes and external folders are excluded from the totals.
+
 By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY before launch to choose another folder. Close the app before backing up stemlab.db and objects together. Only one window can write a library at a time. The Git repository excludes library data. See the [storage design](docs/decisions/002-project-storage.md).
 
 ## Listen
@@ -88,6 +92,6 @@ The benchmark mixes independent six-second copies of a local recording for four 
 
 ## Scope
 
-Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. The app does not yet prune unused assets or relink missing files. The experimental ONNX engine and API in App are separate from the desktop process.
+Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. Missing audio cannot yet be relinked. The experimental ONNX engine and API in App are separate from the desktop process.
 
 Keep recordings, models, exported audio, local projects and caches outside version control.

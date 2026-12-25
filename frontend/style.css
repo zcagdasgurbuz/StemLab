@@ -199,3 +199,20 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #findModel{margin:0 0 8px}
 #splitStart{background:var(--mint);color:#102e25}
 #installGuide summary{color:var(--mint);padding:0;margin-top:8px}
+
+#storagePanel,#cleanupPanel{width:min(620px,90vw);max-height:90vh;overflow:auto}
+#storagePanel small,#cleanupPanel p{line-height:1.5;color:#aab5c2}
+#storageMessage:empty{display:none}
+#storageMessage,#usageSavings{color:var(--mint)}
+.usageHeadline{margin-top:22px;color:#aab5c2}
+#totalSize{font-size:26px;color:white;margin-right:5px}
+#usageBar,#usageLegend{display:flex;gap:14px;margin:13px 0}
+#usageBar{height:10px;gap:0;background:#30353d;border-radius:6px;overflow:hidden}
+#usageLegend span{border-left:4px solid;padding-left:7px;font-variant-numeric:tabular-nums}
+#usageSavings{margin:10px 0 16px}
+#usageReview{background:#10151a;padding:12px 15px;border-radius:10px}
+#usageTabs{margin:20px 0 10px}
+#usageFilter{display:block;width:100%;border:1px solid #39404a;padding:9px;border-radius:7px;background:#10151a;color:white;margin-bottom:8px}
+#usageRows,#cleanupRows{margin-top:8px;max-height:32vh;overflow:auto;user-select:text}
+#usageRows span,#cleanupRows span{white-space:nowrap;font-variant-numeric:tabular-nums}
+#cleanupConfirm{color:#ffb6ac;background:#48292b;border-color:#754044}

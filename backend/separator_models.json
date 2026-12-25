@@ -1,0 +1,110 @@
+{
+  "sep.dry": {
+    "name": "De-Reverb by aufr33 & jarredou",
+    "architecture": "MDX23C",
+    "category": "Restoration",
+    "stems": [
+      "dry"
+    ],
+    "description": "Reduce room reflections on an isolated track.",
+    "files": {
+      "MDX23C-De-Reverb-aufr33-jarredou.ckpt": "eae2471b707758d74db38ac1b1d5800e12f57c4e9d1ebbb2faf004b8e086e914",
+      "config_dereverb_mdx23c.yaml": "a0cf11216913ab8941afb96fa7ab333390d1740b4a74a5d2f4b81ca8a218c756"
+    }
+  },
+  "sep.noise": {
+    "name": "DeNoise by aufr33",
+    "architecture": "Mel-Band RoFormer",
+    "category": "Restoration",
+    "stems": [
+      "dry"
+    ],
+    "description": "Remove background noise from a vocal.",
+    "files": {
+      "denoise_mel_band_roformer_aufr33_sdr_27.9959.ckpt": "7c1c39191edc34e942ca7f2346ce6b6c0e1208a5f76349ffce6f696bd12910de",
+      "denoise_mel_band_roformer_aufr33_sdr_27.9959_config.yaml": "5d7d83b2e9d232da60941b717b0abdc345155d45cff3f79715cdb2790ba18c36"
+    }
+  },
+  "sep.drums": {
+    "name": "DrumSep by aufr33 & jarredou",
+    "architecture": "MDX23C",
+    "category": "Drums",
+    "stems": [
+      "kick",
+      "snare",
+      "toms",
+      "hh",
+      "ride",
+      "crash"
+    ],
+    "description": "Split a drum stem into individual drums and cymbals. HH is the hi-hat.",
+    "files": {
+      "MDX23C-DrumSep-aufr33-jarredou.ckpt": "d2a4aa53eb584d21eead358a4e66d1882ad182911be018f052b5da73be9096d0",
+      "config_drumsep_mdx23c.yaml": "17d1649a227f841165bdb4c11a42082898192a1ea3ceab7e7e0b9293d6589dd6"
+    }
+  },
+  "sep.six": {
+    "name": "HTDemucs 6s",
+    "architecture": "Demucs",
+    "category": "Separation",
+    "stems": [
+      "vocals",
+      "drums",
+      "bass",
+      "guitar",
+      "piano",
+      "other"
+    ],
+    "description": "Separate a full mix into six instruments.",
+    "files": {
+      "htdemucs_6s.yaml": "207405151270af8fd81c2373c25d27950916682ac91dca7884a11ce13dad6f58",
+      "5c90dfd2-34c22ccb.th": "34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd"
+    }
+  },
+  "sep.inst": {
+    "name": "UVR Instrumental HQ 3",
+    "architecture": "MDX-Net",
+    "category": "Separation",
+    "stems": [
+      "instrumental",
+      "vocals"
+    ],
+    "description": "Extract vocals and backing from a full mix.",
+    "files": {
+      "UVR-MDX-NET-Inst_HQ_3.onnx": "317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc",
+      "vr_model_data.json": "6a2021b9aa355c10f845b68c73944d47bd9e1fdf37b8a584b14ce8f88b09bb2f",
+      "mdx_model_data.json": "1aca8f9bcc57233bc714029663a9ec2345d9c7721f91e5e08f46392a879c6a9a"
+    }
+  },
+  "sep.lite": {
+    "name": "UVR DeNoise Lite",
+    "architecture": "VR",
+    "category": "Restoration",
+    "stems": [
+      "no-noise",
+      "noise"
+    ],
+    "description": "Separate background noise and the cleaned track.",
+    "files": {
+      "UVR-DeNoise-Lite.pth": "0023492fe98c406817b5253965de19ede65d1c147db015a3a428f07602e99571",
+      "vr_model_data.json": "6a2021b9aa355c10f845b68c73944d47bd9e1fdf37b8a584b14ce8f88b09bb2f",
+      "mdx_model_data.json": "1aca8f9bcc57233bc714029663a9ec2345d9c7721f91e5e08f46392a879c6a9a"
+    }
+  },
+  "sep.four": {
+    "name": "HTDemucs",
+    "architecture": "Demucs",
+    "category": "Separation",
+    "stems": [
+      "vocals",
+      "drums",
+      "bass",
+      "other"
+    ],
+    "description": "Split vocals, drums and bass from the rest of a mix.",
+    "files": {
+      "htdemucs.yaml": "239c445d0b14454d541ad8bd9bb271c9e536d267e8a4625208744cbb2e7bb66c",
+      "955717e8-8726e21a.th": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4"
+    }
+  }
+}

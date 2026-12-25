@@ -13,7 +13,7 @@ def parse_model(record, folder, source):
     runtime = record["runtime"]
     artifact = record["artifacts"]
     name = artifact["release_asset_name"]
-    if not isinstance(key, str) or not key or key == WPE_ID or not re.fullmatch(r"[\w .()-]+\.onnx", name):
+    if not isinstance(key, str) or not key or key.startswith("sep.") or key == WPE_ID or not re.fullmatch(r"[\w .()-]+\.onnx", name):
         raise ValueError("Invalid model ID or ONNX filename")
     path = (folder / name).resolve()
     if path.parent != folder.resolve() or not path.is_file():

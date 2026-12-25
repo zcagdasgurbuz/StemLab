@@ -1,0 +1,77 @@
+"""Pinned public models. Reading the catalog never imports Torch or accesses the network."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+
+CACHE = Path(__file__).resolve().parents[1] / "Cache"
+PYTHON = CACHE / "separator-env" / "Scripts" / "python.exe"
+FOLDER = CACHE / "separator-models"
+WORKER = Path(__file__).with_name("separator_worker.py")
+MODELS = json.loads(Path(__file__).with_name("separator_models.json").read_text())
+MIRROR = "https://github.com/nomadkaraoke/python-audio-separator/releases/download/model-configs/"
+DATA = "https://raw.githubusercontent.com/TRvlvr/application_data/main/"
+
+
+def command(key, action):
+    return [str(PYTHON), "-X", "utf8", str(WORKER), key, action]
+
+
+def probe():
+    if not PYTHON.is_file():
+        return {}
+    try:
+        output = subprocess.check_output(command("-", "probe"), text=True, timeout=45,
+                                         creationflags=subprocess.CREATE_NO_WINDOW,
+                                         stderr=subprocess.DEVNULL)
+        return json.loads(output)["devices"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return {}
+
+
+def entry(key, devices):
+    spec = MODELS[key]
+    paths = [FOLDER / name for name in spec["files"]]
+    allowed = [d for d in devices if not (spec["architecture"] == "MDX-Net" and d == "torch-gpu")]
+    return dict(**spec, id=key, source="audio-separator", engine="audio-separator",
+                location=str(paths[0]), devices=allowed, params={}, channels=2, rate=44100,
+                defaults=spec["stems"][:1] if spec["category"] == "Restoration" else spec["stems"],
+                tags=["denoise", "cleanup"] if key in ("sep.noise", "sep.lite") else [],
+                license="", size=sum(p.stat().st_size for p in paths) if all(p.is_file() for p in paths) else 0)
+
+
+def verify(path, digest):
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            raise ValueError(f"Checksum mismatch for {path.name}. Reinstall the model.")
+
+
+def partial(path, pid):
+    return path.with_suffix(f"{path.suffix}.{pid}.part")
+
+
+def install(spec, report):
+    from urllib.request import urlopen
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    for index, (name, digest) in enumerate(spec["files"].items(), 1):
+        path = FOLDER / name
+        if path.is_file():
+            try:
+                verify(path, digest)
+                continue
+            except ValueError:
+                pass
+        url = DATA + path.stem + "/model_data_new.json" if name.endswith(".json") else MIRROR + name
+        tmp = partial(path, os.getpid())
+        report(done=0, total=0, file=index, count=len(spec["files"]))
+        try:
+            with urlopen(url, timeout=90) as response, tmp.open("wb") as out:
+                total = int(response.headers.get("Content-Length", 0))
+                while block := response.read(1024 * 1024):
+                    out.write(block)
+                    report(done=out.tell(), total=total, file=index, count=len(spec["files"]))
+            verify(tmp, digest)
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)

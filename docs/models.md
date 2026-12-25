@@ -13,6 +13,25 @@ Loaded means session initialization completed. The first inference can allocate 
 
 Additional directories are saved in model-folders.json in the library. Removing an entry stops scanning that location. Files remain in place. Unload before editing the list.
 
+## Optional audio-separator worker
+
+Install [uv](https://docs.astral.sh/uv/) and run one of these commands in PowerShell from the repo root. Close StemLab first. The CUDA option targets an NVIDIA driver compatible with CUDA 13.0. It also provides CPU inference.
+
+```powershell
+.\Setup-Separator.ps1 -Device cuda
+# For CPU only, use this instead
+.\Setup-Separator.ps1 -Device cpu
+```
+
+This creates a private Python 3.12 environment in `Cache/separator-env`. The app probes that environment on first opening Models. If it is missing, the ONNX and WPE processors remain available. The MDX-Net entry uses CPU ONNX Runtime in this environment.
+
+1. Open **Models → Browse**. Search by task, architecture, or instrument.
+2. Choose **Download**. The installer retrieves only the listed model files and supporting metadata. It verifies SHA-256 before publishing each file into `Cache/separator-models`, shared across projects in this checkout. Cancel stops the worker. Verified files are reused.
+3. Select a track and choose **Process → Installed**. Load the model and choose outputs. Try HTDemucs 6s on a full mix, then DrumSep on its drums child. Use De-Reverb or DeNoise on an isolated track.
+4. Unload before switching. Inference works offline. The worker reads the entire input into RAM, so very long recordings can require substantial memory. Inference progress is indeterminate.
+
+The curated list in `backend/separator_models.json` uses [audio-separator 0.49.2](https://github.com/nomadkaraoke/python-audio-separator) and [UVR metadata](https://github.com/TRvlvr/application_data). Each entry lists the primary file first and pins all supporting files. Use the package's published SHA-256 values for weights and YAML. Review any upstream metadata changes before updating hashes. Output names are lowercase with spaces mapped to hyphens. Test a new entry against real audio before relying on it. Model licenses are separate from the runtime license.
+
 ## Runtime checks and installation
 
 Opening Models or refreshing it while unloaded starts a short isolated ONNX calculation. Setup reports each tested provider. Ready confirms that the test ran. A real model can still fail for other reasons such as memory or unsupported operators. Missing optional providers can be ignored when your preferred one works.

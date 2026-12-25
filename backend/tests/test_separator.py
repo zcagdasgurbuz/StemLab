@@ -1,0 +1,75 @@
+import hashlib
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import soundfile as sf
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import separator_catalog as catalog
+from separator_worker import process
+
+
+class SeparatorTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.enterContext(patch.object(catalog, "FOLDER", self.folder))
+
+    def test_catalog(self):
+        for key, spec in catalog.MODELS.items():
+            item = catalog.entry(key, ["torch-gpu", "torch-cpu"])
+            self.assertFalse(item["size"])
+            self.assertTrue(set(item["defaults"]) <= set(item["stems"]))
+            self.assertEqual("torch-gpu" in item["devices"], spec["architecture"] != "MDX-Net")
+            for name, digest in spec["files"].items():
+                self.assertEqual(name, Path(name).name)
+                self.assertRegex(digest, r"^[a-f0-9]{64}$")
+
+    @patch("urllib.request.urlopen")
+    def test_atomic_download_and_reuse(self, request):
+        spec = {"files": {"model": hashlib.sha256(b"weights").hexdigest()}}
+        path = self.folder / "model"
+        path.write_bytes(b"old")
+        def response(data):
+            stream = io.BytesIO(data)
+            stream.headers = {"Content-Length": len(data)}
+            return stream
+        request.side_effect = [response(b"bad"), response(b"weights")]
+        progress = []
+        def report(**state):
+            progress.append(state)
+        with self.assertRaisesRegex(ValueError, "Checksum"):
+            catalog.install(spec, report)
+        self.assertEqual(path.read_bytes(), b"old")
+        self.assertFalse(list(self.folder.glob("*.part")))
+        catalog.install(spec, report)
+        catalog.install(spec, report)
+        self.assertEqual(path.read_bytes(), b"weights")
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(progress[-1]["done"], 7)
+
+    @patch("separator_worker.send")
+    def test_preserve_tail_and_selection_order(self, send):
+        path = self.folder / "source"
+        data = np.zeros((3017, 2), dtype="float32")
+        data[-1] = [0.1, -0.1]
+        sf.write(path, data, 44100, format="WAV", subtype="FLOAT")
+
+        class Fake:
+            def separate_numpy(self, samples, rate):
+                frames = samples[:len(samples)//512*512]
+                return {"Noise": frames, "No Noise": -frames}
+
+        job = dict(source=path, destination=self.folder, names=["no-noise", "noise"])
+        process(Fake(), job)
+        send.assert_called_once_with(frames=len(data))
+        for index, expected in enumerate([-data, data]):
+            result, rate = sf.read(self.folder / f"{index}.wav")
+            self.assertEqual(rate, 44100)
+            np.testing.assert_array_equal(result, expected)

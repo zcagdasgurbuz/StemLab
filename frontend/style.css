@@ -191,7 +191,11 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #choices label{display:flex;align-items:center;gap:8px;margin:0;padding:7px;cursor:pointer;overflow-wrap:anywhere}
 #choices label:hover{background:#203536}
 #choices input{width:16px;height:16px;margin:0;flex:none}
-#findModel,#findStem{height:34px;padding:7px 10px;border-radius:6px;border:1px solid var(--edge);background:#161b22;color:white;cursor:text}
+#availableView{display:grid;gap:12px}
+#downloadPath,#downloadHint{overflow-wrap:anywhere;color:#adb8c6;line-height:1.5}
+#downloadMeter,#browseSearch{width:100%}
+#availableModels button{flex-shrink:0}
+#findModel,#browseSearch,#findStem{height:34px;padding:7px 10px;border-radius:6px;border:1px solid var(--edge);background:#161b22;color:white;cursor:text}
 #findModel{margin:0 0 8px}
 #splitStart{background:var(--mint);color:#102e25}
 #installGuide summary{color:var(--mint);padding:0;margin-top:8px}

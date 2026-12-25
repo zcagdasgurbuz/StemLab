@@ -1,5 +1,7 @@
 type Catalog = {
   models:{id:string,name:string,stems:string[],size:number,source:string,location:string,category:string,architecture:string,engine:string,description:string,tags:string[],defaults:string[],devices:string[],license:string,params:Record<string,number>,channels:number,rate:number}[]
+  available:Catalog['models']
+  separatorFolder:string
   devices:Record<string,string>
   warnings:string[]
   folder:string
@@ -8,7 +10,7 @@ type Catalog = {
   checks:{name:string,result:string}[]
   missing:string[]
 }
-type ModelState = {done?:number,total?:number,status:string, key?:string, device?:string, error?:string}
+type ModelState = {file?:number,count?:number,done?:number,total?:number,status:string, key?:string, device?:string, error?:string}
 
 function bindModels(){
   const dialog=el('modelPanel') as HTMLDialogElement
@@ -27,14 +29,32 @@ function bindModels(){
   const category=el('category') as HTMLSelectElement
   let deviceModel=''
   const filter=el('findModel') as HTMLInputElement
+  const browse=el('browseSearch') as HTMLInputElement
+  const downloadMeter=el('downloadMeter') as HTMLProgressElement
+  let downloading=false
+  function matchesQuery(m:Catalog['models'][number],query:string){
+    const norm=(s:string)=>s.toLowerCase().replace(/[-_ ]/g,'')
+    const label=norm([m.name,m.category,m.architecture,m.engine,m.description,...m.tags,...m.stems].join(' '))
+    return query.trim().split(/\s+/).every(t=>label.includes(norm(t)))
+  }
+  function available(){
+    if(!catalog)return
+    const list=el('availableModels')
+    list.replaceChildren()
+    for(const m of catalog.available.filter(m=>matchesQuery(m,browse.value))){
+      const line=row('availableModels',m.name,[m.architecture,...m.stems].join(' · '))
+      actionButton(line,m.size?'Installed':'Download',()=>change('install',undefined,m.id))
+      const button=line.querySelector('button')!
+      if(m.size||!m.devices.length)button.dataset.locked='1'
+      button.disabled=!!button.dataset.locked||loading||ready||updating
+    }
+    if(!list.children.length)list.textContent='No matching models.'
+    text('downloadPath',catalog.separatorFolder)
+  }
+  browse.oninput=available
+  el('cancelDownload').onclick=()=>change('unload')
   function listModels(previous:string){
-    const normalize=(s:string)=>s.toLowerCase().replaceAll('-',' ').replaceAll('_',' ')
-    const terms=normalize(filter.value).trim().split(/\s+/)
-    const matches=catalog.models.filter(m=>{
-      if(category.value&&category.value!==m.category)return false
-      const label=normalize([m.name,m.category,m.architecture,m.engine,...m.tags,...m.stems].join(' '))
-      return terms.every(t=>label.includes(t))
-    })
+    const matches=catalog.models.filter(m=>(!category.value||category.value===m.category)&&matchesQuery(m,filter.value))
     key.replaceChildren(...matches.map(m=>new Option(m.name,m.id)))
     if(matches.some(m=>m.id===previous))key.value=previous
   }
@@ -108,7 +128,7 @@ function bindModels(){
     prepare.disabled=ready||loading||!item||!device.value
     text('modelDescription',item?.description||'')
     text('modelInfo',item?
-      [item.source,item.engine==='wpe'?'Local DSP':'ONNX',item.architecture,
+      [item.source,item.engine==='wpe'?'Local DSP':item.engine==='audio-separator'?'PyTorch / ONNX Runtime':'ONNX',item.architecture,
        item.channels===1?'Mono per channel':'Stereo',item.rate/1000+' kHz',
        item.size?Math.round(item.size/1048576)+' MiB':'',item.license].filter(Boolean).join(' · '):
       'No matching models.')
@@ -123,9 +143,20 @@ function bindModels(){
   }
   function show(state:ModelState){
     ready=state.status==='Loaded'
-    loading=state.status==='Loading'
+    downloading=state.status==='Downloading'
+    loading=state.status==='Loading'||downloading
     const active=loading||ready||separating
-    if(state.key)key.value=state.key
+    if(state.key&&!downloading&&state.status!=='Installed')key.value=state.key
+    el('cancelDownload').hidden=downloadMeter.hidden=!downloading
+    if(state.total){downloadMeter.max=state.total;downloadMeter.value=state.done||0}
+    else downloadMeter.removeAttribute('value')
+    const name=catalog.available.find(m=>m.id===state.key)?.name
+    text('downloadHint',state.error||(downloading?
+      'Downloading '+name+(state.file?' · File '+state.file+' of '+state.count+' · '+Math.round((state.done||0)/1048576)+' MiB':'…'):
+      active?'Unload the current model to download another.':
+      !catalog.devices['torch-cpu']?'Install the optional audio-separator environment. See Setup.':
+      state.status==='Installed'?name+' installed. Select it in Installed.':'Models download once. Audio stays on this computer.'))
+    el('availableModels').querySelectorAll('button').forEach(b=>b.disabled=active||!!b.dataset.locked)
     details()
     if(state.device)device.value=state.device
     category.disabled=filter.disabled=key.disabled=device.disabled=active
@@ -158,7 +189,10 @@ function bindModels(){
     if(updating)return
     try{
       const state=await api.model_status()
-      if(!updating&&catalog&&!separating)show(state)
+      if(!updating&&catalog&&!separating){
+        if(downloading&&state.status==='Installed')await change('refresh')
+        else show(state)
+      }
       if(dialog.open&&Date.now()-lastMemory>1800){
         lastMemory=Date.now()
         await memory()
@@ -208,6 +242,7 @@ function bindModels(){
       const line=row('checks',check.name,check.result)
       line.classList.add(check.result==='Ready'?'ready':'missing')
     }
+    row('checks','audio-separator',catalog.devices['torch-gpu']?'CPU and CUDA ready':catalog.devices['torch-cpu']?'CPU ready':'Environment missing or unavailable')
     const cpu=!!catalog.devices.cpu
     const gpu=!!(catalog.devices.dml||catalog.devices.cuda||catalog.devices.shared)
     text('runtimeHelp',cpu&&gpu?'CPU and GPU are available. You only need one GPU provider.':
@@ -216,18 +251,18 @@ function bindModels(){
     ;(el('instructions') as HTMLDetailsElement).open=!cpu||!gpu
     text('availability',catalog.missing.length?
       'Available to add — '+catalog.missing.join(', '):
-      'Both built-in models are installed. Select one in Models to load it.')
+      'Both built-in models are installed. Select one in Installed to load it.')
     const guide=el('installGuide') as HTMLDetailsElement
     guide.open=!!catalog.missing.length
   }
-  async function change(action:'refresh'|'load'|'unload',folder?:number|null){
+  async function change(action:'refresh'|'load'|'unload'|'install',folder?:number|null,model?:string){
     if(updating)return
     updating=true
     start.disabled=true
     add.disabled=true
     el('folders').querySelectorAll('button').forEach(b=>b.disabled=true)
     category.disabled=filter.disabled=refresh.disabled=prepare.disabled=release.disabled=key.disabled=device.disabled=true
-    text('loadStatus',action==='refresh'?'Scanning…':action==='load'?'Loading…':'Unloading…')
+    text('loadStatus',action==='install'?'Starting download…':action==='refresh'?'Scanning…':action==='load'?'Loading…':'Unloading…')
     try{
       if(action==='refresh'){
         const oldKey=key.value, oldDevice=device.value
@@ -236,11 +271,15 @@ function bindModels(){
         filter.value=''
         category.replaceChildren(new Option('All categories',''),...Array.from(new Set(catalog.models.map(m=>m.category))).sort().map(c=>new Option(c,c)))
         deviceModel=''
-        listModels(oldKey)
+        listModels(downloading?(await api.model_status()).key||oldKey:oldKey)
         details()
         if(Array.from(device.options).some(o=>o.value===oldDevice))device.value=oldDevice
         text('modelWarning',catalog.warnings.join(' · '))
         setup()
+        available()
+      }else if(action==='install'){
+        downloading=true
+        await api.model_install(model!)
       }else if(action==='load'){
         await api.model_load(key.value,device.value)
       }else{
@@ -251,6 +290,7 @@ function bindModels(){
     }catch(e){
       refresh.disabled=add.disabled=false
       text('modelWarning',String(e))
+      if(action==='install')text('downloadHint',String(e))
       text('loadStatus','Unavailable')
     }finally{
       updating=false

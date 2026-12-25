@@ -1,6 +1,7 @@
 """Own the worker lifetime separately from playback and SQLite."""
 import json
 import hashlib
+import separator_catalog as sep
 from processors import BUILTIN, WPE_ID, options
 from pathlib import Path
 import shutil
@@ -52,6 +53,8 @@ class ModelManager:
         self.worker = None
         self.state = {"status": "Unloaded"}
         self.choices = None
+        self.separator_devices = None
+        self.damaged = set()
         self.closed = False
 
         self.config = root / "model-folders.json"
@@ -119,32 +122,59 @@ class ModelManager:
                                devices=[d for d in devices if d in m["devices"]],
                                params=options(m, {}), engine=rt["engine"], channels=rt["channels"],
                                rate=rt["sample_rate_hz"]))
+        if not self.separator_devices:
+            self.separator_devices = sep.probe()
+        devices.update(self.separator_devices)
+        available = []
+        for key in sep.MODELS:
+            item = sep.entry(key, self.separator_devices)
+            if key in self.damaged:
+                item["size"] = 0
+            if item["size"]:
+                models.append(item)
+            available.append(item)
         missing = [r["name"] for r in DOWNLOADS if r["model_id"] not in items]
         shared = INTERSECT / "models"
-        return dict(models=models, warnings=warnings, devices=devices,
+        return dict(models=models, available=available, separatorFolder=str(sep.FOLDER), warnings=warnings, devices=devices,
                     checks=[dict(name=LABELS[k], result=v) for k,v in self.checks.items()],
                     folder=str(self.local), extra=list(map(str,self.extra)),
                     shared=str(shared) if shared.is_dir() else None, missing=missing)
+
+    def install(self, key):
+        with self.lock:
+            if self.closed or self.worker:
+                raise RuntimeError("Unload the current model first.")
+            if key not in sep.MODELS or not self.separator_devices:
+                raise ValueError("Check the separator installation and refresh.")
+            self._launch(sep.command(key, "install"), key, None, "Downloading")
+
+    def _launch(self, command, key, device, status):
+        self.worker = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, encoding="utf8", creationflags=subprocess.CREATE_NO_WINDOW)
+        self.state = dict(status=status, key=key, device=device)
+        Thread(target=self._observe, args=(self.worker,), daemon=True).start()
 
     def start(self, key, device):
         with self.lock:
             if self.closed or self.worker:
                 raise RuntimeError("Unload the current model first.")
+            if key in sep.MODELS:
+                item = sep.entry(key, self.separator_devices or {})
+                if not item["size"] or device not in item["devices"]:
+                    raise ValueError("Refresh and choose an installed model and device.")
+                self.item = item
+                self._launch(sep.command(key, device), key, device, "Loading")
+                return
             builtin = key == WPE_ID
             item = BUILTIN if builtin else discover(self.local, extra=self.extra)[0].get(key)
             if not item or device not in item["devices"] or (not builtin and device not in (self.choices or {})):
                 raise ValueError("Refresh the model list and choose a valid model and device.")
-            worker = subprocess.Popen(
-                [sys.executable, "-X", "utf8", str(Path(__file__).with_name("model_worker.py")),
-                 str(item["path"].parent), key, device], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, text=True, encoding="utf8",
-                creationflags=subprocess.CREATE_NO_WINDOW)
-            self.worker = worker
             self.item = item
-            self.state = dict(status="Loading", key=key, device=device)
-            Thread(target=self._observe, args=(worker,), daemon=True).start()
+            self._launch([sys.executable, "-X", "utf8", str(Path(__file__).with_name("model_worker.py")),
+                          str(item["path"].parent), key, device], key, device, "Loading")
 
     def _observe(self, worker):
+        installed = False
         error = None
         try:
             for line in worker.stdout:
@@ -154,6 +184,8 @@ class ModelManager:
                         return
                     if "error" in result:
                         error = result["error"]
+                    elif result.get("installed"):
+                        installed = True
                     elif result.get("ready"):
                         self.state["status"] = "Loaded"
                         self._arm_idle()
@@ -168,7 +200,14 @@ class ModelManager:
         with self.lock:
             if self.worker is worker:
                 self.worker = None
-                self.state = dict(status="Error", error=error or f"Model worker exited ({code})")
+                if installed and not code:
+                    self.damaged.discard(self.state["key"])
+                    self.state = dict(status="Installed", key=self.state["key"])
+                else:
+                    if error and "Checksum mismatch" in error and self.state.get("key") in sep.MODELS:
+                        self.damaged.add(self.state["key"])
+                        error += " Refresh and open Browse."
+                    self.state = dict(status="Error", error=error or f"Model worker exited ({code})")
                 self._arm_idle()
 
     def submit(self, source, destination, names, params=None):
@@ -178,19 +217,23 @@ class ModelManager:
             if not isinstance(names, list) or not names or len(set(names)) != len(names) or not set(names) <= set(self.item["stems"]):
                 raise ValueError("Choose valid output stems.")
             values = options(self.item, {} if params is None else params)
-            record = self.item["record"]
-            digest = (hashlib.sha256(BUILTIN["path"].read_bytes()).hexdigest()
-                      if self.item["id"] == WPE_ID else record["artifacts"]["sha256"]["onnx"])
+            if self.item["id"] in sep.MODELS:
+                metadata = dict(engine="audio-separator", files=self.item["files"],
+                                sha256=next(v for k,v in self.item["files"].items() if not k.endswith(".yaml")))
+            else:
+                record = self.item["record"]
+                digest = (hashlib.sha256(BUILTIN["path"].read_bytes()).hexdigest()
+                          if self.item["id"] == WPE_ID else record["artifacts"]["sha256"]["onnx"])
+                metadata = dict(sha256=digest, engine=record["runtime"]["engine"],
+                                chunk=record["runtime"]["chunk_size_samples"], overlap=.5)
             job = dict(source=str(source), destination=str(destination), names=names, params=values)
             self.worker.stdin.write(json.dumps(job)+"\n")
             self.worker.stdin.flush()
             self.state.update(status="Separating", done=0, total=0)
             self._arm_idle()
             return dict(model=self.item["id"], device=self.state["device"],
-                        sha256=digest, params=values, engine=record["runtime"]["engine"],
-                        category=self.item.get("category", "Separation"),
-                        chunk=self.item["record"]["runtime"]["chunk_size_samples"],
-                        overlap=.5, stems=names)
+                        params=values, category=self.item.get("category", "Separation"),
+                        stems=names, **metadata)
 
     def reset_job(self):
         with self.lock:
@@ -213,6 +256,9 @@ class ModelManager:
                 except subprocess.TimeoutExpired:
                     worker.kill()
                     worker.wait(timeout=5)
+                if self.state["status"] == "Downloading":
+                    for name in sep.MODELS[self.state["key"]]["files"]:
+                        sep.partial(sep.FOLDER / name, worker.pid).unlink(missing_ok=True)
             self.worker = None
             self.state = dict(status="Unloaded")
             self._arm_idle()

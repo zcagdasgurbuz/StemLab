@@ -15,6 +15,7 @@ interface Bridge {
   model_folder(index:number|null):Promise<void>
   model_link(key:string):Promise<void>
   model_catalog():Promise<Catalog>
+  model_install(key:string):Promise<void>
   model_load(key:string, device:string):Promise<void>
   model_unload():Promise<void>
   model_status():Promise<ModelState>

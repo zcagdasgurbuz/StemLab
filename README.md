@@ -71,6 +71,8 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Models
 
+For Demucs, MDX23C, RoFormer, VR and MDX-Net, see the [optional audio-separator worker](docs/models.md#optional-audio-separator-worker). Open **Models → Browse** to search and install models.
+
 The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. Select a track and click Process in the toolbar or its right-click menu. Choose Separation for stems or Restoration for cleanup. Check the track number, name and parent above the model choices. Pick the outputs to keep. On success the source is muted and the new stems take its place in playback. You can split those tracks again. Settings → Unload idle model after defaults to 10 minutes. Select Never to keep it loaded.
 
 ## Verify

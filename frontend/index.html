@@ -45,7 +45,8 @@
     <small id="sourceParent"></small>
   </div>
   <div id="modelTabs" class="line">
-    <button data-view="libraryView" aria-pressed="true">Models</button>
+    <button data-view="libraryView" aria-pressed="true">Installed</button>
+    <button data-view="availableView">Browse</button>
     <button data-view="foldersView">Folders</button>
     <button data-view="setupView">Setup</button>
   </div>
@@ -75,6 +76,15 @@
   <small id="modelPath"></small>
   <button id="setupPrompt" hidden>View setup instructions</button>
   </div>
+  <div id="availableView" hidden>
+    <label for="browseSearch">Find a model</label>
+    <input id="browseSearch" type="search" placeholder="Try drums, guitar, de-reverb or RoFormer">
+    <small id="downloadHint" role="status"></small>
+    <progress id="downloadMeter" hidden></progress>
+    <button id="cancelDownload" hidden>Cancel download</button>
+    <div id="availableModels"></div>
+    <small id="downloadPath"></small>
+  </div>
   <div id="foldersView" hidden>
     <div class="line"><b>Model folders</b><button id="addFolder">＋ Add folder</button></div>
     <p>StemLab reads models in place. Removing a folder only stops scanning it.</p>
@@ -84,6 +94,12 @@
   <div id="setupView" hidden>
     <b>Runtime checks</b>
     <div id="checks"></div>
+    <details>
+      <summary>Install audio-separator for Browse</summary>
+      <p>From the StemLab folder, run one command with uv installed. Choose CUDA for an NVIDIA GPU or CPU for a smaller installation. Refresh when finished.</p>
+      <pre>.\Setup-Separator.ps1 -Device cuda
+.\Setup-Separator.ps1 -Device cpu</pre>
+    </details>
     <p id="runtimeHelp"></p>
     <details id="instructions">
       <summary>Install CPU and DirectML support</summary>
@@ -94,15 +110,15 @@
       <p>The project requirements include CPU and DirectML. Use one ONNX Runtime package per environment. CUDA requires a separate compatible setup. Restart StemLab and click Refresh.</p>
       <div class="line guides"><button data-link="python">Python</button><button data-link="runtime">ONNX Runtime</button><button data-link="cuda">CUDA guide</button></div>
     </details>
-    <b>Model catalog</b>
+    <b>Additional ONNX models</b>
     <p id="availability"></p>
     <button data-link="catalog">Browse model releases ↗</button>
     <details id="installGuide">
       <summary>How to add a model</summary>
-      <p>StemLab recognizes BS RoFormer SW (v0.2.2) and MVSep Mega 53 (v0.2.0). Other stereo waveform models need a matching JSON manifest. Spectral models are not supported yet.</p>
+      <p>StemLab recognizes BS RoFormer SW (v0.2.2) and MVSep Mega 53 (v0.2.0). Other stereo waveform models need a matching JSON manifest. MDX spectral models need a compatible MDX manifest.</p>
       <p>Save the ONNX file with its original filename in the local models folder or add its directory under Folders.</p>
       <button data-link="folder">Open local models folder</button>
-      <p>Click Refresh, then choose a model and device in Models. Load model verifies the checksum.</p>
+      <p>Click Refresh, then choose a model and device in Installed. Load model verifies the checksum.</p>
     </details>
   </div>
   <small id="modelWarning" role="alert"></small>

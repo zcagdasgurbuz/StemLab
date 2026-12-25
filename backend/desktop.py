@@ -275,6 +275,9 @@ class Bridge:
         else:
             raise ValueError("Unknown setup link")
 
+    def model_install(self, key):
+        self._models.install(key)
+
     def model_load(self, key, device):
         self._models.start(key, device)
 

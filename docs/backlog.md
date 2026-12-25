@@ -7,6 +7,7 @@
 
 ## UI ideas for later review
 
+- Give Settings its own page. Keep a Settings link in the sidebar and move the audio buffer control and output latency display to the page.
 - Fix the welcome screen's New project and Open project buttons. Give both labels enough width and padding to stay on one line without clipping. Scope the 30 px button width to mixer controls and check the new-project dialog too.
 - Make the sidebar easy to collapse and reopen from both the project screen and the mixer. Make the existing header toggle more visible and clearly indicate the action in each state.
 - **Medium** — Make it easy to reset mixer settings for one stem or all stems. Keep the existing Reset mix action and add a per-stem reset that leaves other stems unchanged.

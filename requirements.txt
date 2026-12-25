@@ -1,0 +1,5 @@
+numpy==2.5.2
+scipy==1.17.1
+soundfile==0.14.0
+sounddevice==0.5.5
+pywebview==6.2.1

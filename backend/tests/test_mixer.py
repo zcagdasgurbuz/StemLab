@@ -1,0 +1,74 @@
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from mixer import Mixer, Track
+
+
+def level(**kwargs):
+    return dict(dict(mute=False, solo=False, gain=0, pan=0), **kwargs)
+
+
+class MixerTest(unittest.TestCase):
+    def setUp(self):
+        self.m = Mixer()
+        self.x = np.arange(20, dtype="float32").reshape(10, 2) / 100
+        self.y = self.x[:5] * 2
+        self.m.load([Track("x", self.x, []), Track("y", self.y, [])],
+                    [level(), level()])
+        self.m.transport(True)
+
+    def block(self, count):
+        out = np.empty((count, 2), dtype="float32")
+        self.m.render(out, count)
+        return out
+
+    def test_seek_and_short_track(self):
+        for index in [3, 7, 1, 4]:
+            self.m.transport(True, index)
+            expected = self.x[index:index+3] + np.pad(self.y, ((0,5),(0,0)))[index:index+3]
+            np.testing.assert_allclose(self.block(3), expected)
+
+    def test_switch_without_rewind(self):
+        self.m.mix([level(solo=True), level()])
+        np.testing.assert_allclose(self.block(2), self.x[:2])
+        self.m.mix([level(mute=True), level()])
+        np.testing.assert_allclose(self.block(3), self.y[2:5])
+        np.testing.assert_equal(self.block(1), 0)
+
+    def test_gain_and_balance(self):
+        self.m.mix([level(pan=1, gain=-6), level(mute=True)])
+        out = self.block(5)
+        np.testing.assert_equal(out[:,0], 0)
+        np.testing.assert_allclose(out[:,1], self.x[:5,1]*10**(-6/20), rtol=1e-6)
+
+    def test_pause_and_end(self):
+        self.m.transport(False, 9)
+        np.testing.assert_equal(self.block(3), 0)
+        self.assertEqual(self.m.frame, 9)
+        self.m.transport(True)
+        out = self.block(3)
+        np.testing.assert_equal(out[0], self.x[-1])
+        np.testing.assert_equal(out[1:], 0)
+        self.assertFalse(self.m.playing)
+        self.m.transport(True)
+        self.assertEqual(self.m.frame, 0)
+
+    def test_invalid_controls(self):
+        with self.assertRaises(ValueError):
+            self.m.mix([level(pan=float("nan")), level()])
+        with self.assertRaises(ValueError):
+            self.m.mix([])
+
+    def test_long_block(self):
+        self.m.load([Track("long", np.full((5000, 2), .75, "f"), [])], [level(gain=6)])
+        self.m.transport(True)
+        np.testing.assert_equal(self.block(5000), 1)
+        self.assertGreater(self.m.status()["peak"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

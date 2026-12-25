@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>StemLab</title>
+<style><!--STYLE--></style>
+<body>
+<header>
+  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v5m6-10v14m7-20v26m7-20v14m6-10v5" stroke="#82ebc0" stroke-width="3.5" stroke-linecap="round"/></svg>
+  <strong>StemLab</strong><i></i> Mixer
+  <span class="space"></span><small id="info">Local session</small>
+  <button id="open" title="Replace this session with one or more audio files">＋ Open stems</button>
+</header>
+<main>
+<section id="tools">
+  <button id="home" aria-label="Return to start" title="Return to start (Home)">❙◀</button>
+  <button id="play" aria-label="Play or pause" title="Play or pause (Space)">▶</button>
+  <button id="stop" aria-label="Stop" title="Stop and rewind">■</button>
+  <time id="now">0:00.0</time><small id="end">/ 0:00</small>
+  <div id="meter"><div></div></div>
+  <span class="space"></span>
+  <small>Compare</small><div class="switch"><button id="a" class="on">A</button><button id="b">B</button></div>
+  <button id="copy" title="Copy current mix into the other slot">Copy A → B</button>
+</section>
+<div id="desk">
+  <div class="row ruler"><div class="label">TRACKS <span id="count"></span><span class="space"></span><button id="reset">Reset mix</button></div><div id="ticks" class="lane"></div></div>
+  <div id="rows"></div>
+  <div id="empty">Loading local session…</div>
+  <div id="cursor"><div></div></div>
+</div>
+<footer><span id="message" role="status">Ready</span><span class="space"></span>Space &nbsp; Play / pause <i></i> Click waveform to seek <i></i> A / B &nbsp; Compare</footer>
+</main>
+<template id="track">
+ <div class="row track">
+  <div class="strip">
+   <div class="line"><small class="number"></small><b></b><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button></div>
+   <div class="line controls">
+    <div><small>Gain <output></output></small><input aria-label="Gain in decibels" type="range" min="-60" max="6" step=".5"></div>
+    <div><small>Pan <output></output></small><input aria-label="Stereo balance" type="range" min="-100" max="100"></div>
+   </div>
+  </div>
+  <div class="lane"><canvas></canvas></div>
+ </div>
+</template>
+<script><!--SCRIPT--></script>
+</body></html>

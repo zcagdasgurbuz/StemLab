@@ -25,14 +25,25 @@
   <div id="empty">Loading local session…</div>
   <div id="cursor"><div></div></div>
 </div>
-<footer><span id="message" role="status">Ready</span><span class="space"></span>Space &nbsp; Play / pause <i></i> Click waveform to seek <i></i> A / B &nbsp; Compare</footer>
+<footer>
+ <span id="message" role="status">Ready</span><span class="space"></span>
+ <span id="drops" title="Output underruns reported by the audio driver"></span>
+ <span id="latency" title="Reported device output latency"></span>
+ <label id="buffer-label" title="Pause to change the buffer. Larger buffers give playback more time.">Buffer
+  <select id="buffer" aria-label="Output buffer in frames">
+   <option value="512">512</option>
+   <option value="1024" selected>1024</option>
+   <option value="2048">2048</option>
+  </select>
+ </label>
+</footer>
 </main>
 <template id="track">
  <div class="row track">
   <div class="strip">
    <div class="line"><small class="number"></small><b></b><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button></div>
    <div class="line controls">
-    <div><small>Gain <output></output></small><input aria-label="Gain in decibels" type="range" min="-60" max="6" step=".5"></div>
+    <div><small>Gain <output></output></small><input aria-label="Gain in decibels" type="range" min="0" max="100" step="0.5"></div>
     <div><small>Pan <output></output></small><input aria-label="Stereo balance" type="range" min="-100" max="100"></div>
    </div>
   </div>

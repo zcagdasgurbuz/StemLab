@@ -27,3 +27,7 @@ canvas{position:absolute;width:100%;height:100%}.quiet canvas{opacity:.26}
 #cursor div{position:absolute;left:-5px;border:6px solid transparent;border-top:10px solid white}
 footer{height:52px;font-size:12px}#message{max-width:47%;overflow-wrap:anywhere}#empty{text-align:center;padding:100px 20px;color:#abb5c7}
 @media(max-width:1000px){#meter{display:none}}
+
+#buffer{margin-left:6px;padding:3px 7px;border-radius:5px;border:1px solid var(--edge);background:#1b1f26;color:#dce2ec;font:13px Consolas}
+#buffer:disabled{color:#a2abb9;cursor:help;opacity:1}
+#drops{color:#fca380}

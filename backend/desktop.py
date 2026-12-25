@@ -7,7 +7,7 @@ from threading import Lock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from output import start_output
+from output import BUFFER_SIZES, DEFAULT_BUFFER, start_output
 import webview
 from mixer import Mixer, RATE, Track
 
@@ -16,6 +16,7 @@ class Bridge:
     def __init__(self):
         self._mixer = Mixer()
         self._stream = None
+        self._frames = DEFAULT_BUFFER
         self._commands = Lock()
         self._window = None
 
@@ -48,15 +49,30 @@ class Bridge:
     def mix(self, settings):
         self._mixer.mix(settings)
 
+    def set_buffer(self, frames):
+        if frames not in BUFFER_SIZES:
+            raise ValueError("Unsupported buffer")
+        with self._commands:
+            if self._mixer.playing:
+                raise ValueError("Pause before changing the output buffer.")
+            if self._stream:
+                self._stream.close()
+                self._stream = None
+            self._frames = frames
+            self._mixer.underruns = 0
+
     def transport(self, playing, frame):
         with self._commands:
             if playing and self._stream is None:
-                self._stream = start_output(self._mixer.render)
+                self._stream = start_output(self._mixer.render, self._frames)
             self._mixer.transport(playing, frame)
             return self.status()
 
     def status(self):
-        return self._mixer.status()
+        state = self._mixer.status()
+        stream = self._stream
+        state["latency"] = round(1000*stream.latency) if stream else None
+        return state
 
 
 def main():

@@ -1,12 +1,22 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Session = { rate:number, length:number, settings:Setting[], tracks:{name:string,frames:number,peaks:number[]}[] }
-type State = { playing:boolean, frame:number, peak:number, underruns:number }
+type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 interface Bridge {
   startup(): Promise<Session|null>
   choose(): Promise<Session|null>
   mix(values:Setting[]): Promise<void>
   transport(play:boolean|null, frame:number|null): Promise<State>
+  set_buffer(frames:number): Promise<void>
   status(): Promise<State>
+}
+// Piecewise fader taper. Unity is at 75% and the bottom detent is silence.
+const position = [0, 10, 30, 75, 100]
+const decibels = [-60, -30, -15, 0, 6]
+function taper(value:number, from:number[], to:number[]){
+  let i=1
+  while(i<from.length-1 && value>from[i])i++
+  const fraction=(value-from[i-1])/(from[i]-from[i-1])
+  return to[i-1]+fraction*(to[i]-to[i-1])
 }
 const el = (id:string) => document.getElementById(id)!
 const colors = ['#a4adc1','#71e1bb','#ba9cfb','#f1b476','#83c9ff','#f58ea7']
@@ -29,7 +39,10 @@ function state(s:State){
   const meter=el('meter').firstElementChild as HTMLElement
   meter.style.width=Math.min(100,100*s.peak)+'%'
   meter.style.background=s.peak>1?'#ff8465':'var(--mint)'
-  if(s.underruns) text('message','Audio underruns · '+s.underruns)
+  const buffer=el('buffer') as HTMLSelectElement
+  buffer.disabled=playing
+  text('latency',s.latency?s.latency+' ms':'')
+  text('drops',s.underruns?'Underruns '+s.underruns:'')
 }
 function transport(play:boolean|null, frame:number|null=null){
   if(!session||busy)return
@@ -79,9 +92,10 @@ function refresh(send=true){
     }
     const [gain,pan]=row.querySelectorAll('input')
     const [g,p]=row.querySelectorAll('output')
-    gain.value=String(s.gain)
+    gain.value=String(taper(s.gain,decibels,position))
     pan.value=String(Math.round(s.pan*100))
     g.value=s.gain===-60?'−∞ dB':s.gain.toFixed(1)+' dB'
+    gain.setAttribute('aria-valuetext',g.value)
     p.value=s.pan===0?'C':Math.abs(Number(pan.value))+(s.pan<0?'L':'R')
   })
   if(send){
@@ -114,9 +128,9 @@ function load(data:Session){
       }
     }
     const [gain,pan]=row.querySelectorAll('input')
-    gain.oninput=()=>{banks[slot][i].gain=Number(gain.value);refresh()}
+    gain.oninput=()=>{banks[slot][i].gain=taper(Number(gain.value),position,decibels);refresh()}
     pan.oninput=()=>{banks[slot][i].pan=Number(pan.value)/100;refresh()}
-    for(const input of [gain,pan])input.ondblclick=()=>{input.value='0';input.dispatchEvent(new Event('input'))}
+    for(const input of [gain,pan])input.ondblclick=()=>{input.value=input===gain?'75':'0';input.dispatchEvent(new Event('input'))}
     el('rows').append(row)
   })
   refresh(false)
@@ -153,6 +167,20 @@ async function poll(){
 }
 window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
+  const buffer=el('buffer') as HTMLSelectElement
+  let previousSize=buffer.value
+  buffer.onchange=()=>{
+    const selected=buffer.value
+    buffer.blur()
+    command(async()=>{
+      try{
+        await api.set_buffer(Number(selected))
+        previousSize=selected
+        text('latency','')
+        text('drops','')
+      }catch(e){buffer.value=previousSize;throw e}
+    })
+  }
   el('open').onclick=()=>openSession()
   el('home').onclick=()=>transport(null,0)
   el('play').onclick=()=>transport(!playing)
@@ -170,7 +198,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if(e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
+    if(e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
     const action:Record<string,string>={' ':'play',a:'a',b:'b',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key){e.preventDefault();el(key).click()}

@@ -21,6 +21,8 @@ Open stems replaces the current session. Select several files together. Each sta
 - Space toggles playback. Home rewinds. Click the ruler or a waveform to seek.
 - M mutes a track. S solos it. Double-click a slider to reset it.
 - A and B begin identical. Solo a track in A and press B to compare with the full mix. Copy A to B before editing B if you need a shared starting point.
+- Gain uses a nonlinear fader. The bottom is silent, 10% is -30 dB, 30% is -15 dB, 75% is unity and the top is +6 dB.
+- Pause playback to change the output buffer. Try 1024 frames first, 2048 for more scheduling headroom or 512 for lower latency. The footer shows the device latency and any driver-reported underruns. Changing buffer size resets the counter. The selection lasts until the app closes.
 - The meter turns red above full scale. Reduce gain on overlapping tracks. Waveforms are individually scaled.
 
 ## Verify

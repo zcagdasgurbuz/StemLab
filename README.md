@@ -1,6 +1,6 @@
 # StemLab
 
-A personal Windows workstation for AI stem separation and multitrack listening. The first desktop milestone covers playback and mixing. See the [architecture decision](docs/decisions/001-architecture.md).
+A personal Windows workstation for AI stem separation and multitrack listening. Separate tracks locally, audition stems and save mixes. See the [architecture decision](docs/decisions/001-architecture.md).
 
 ## Run on Windows
 
@@ -34,7 +34,7 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Models
 
-The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. The mixer does not submit separation jobs yet.
+The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. Right-click a track or click its branching arrow to separate it. Choose the outputs to keep. Solo a new track to hear it or split it again.
 
 ## Verify
 
@@ -49,6 +49,6 @@ The benchmark mixes independent six-second copies of a local recording for four 
 
 ## Scope
 
-Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. The app does not yet prune unused assets, relink missing files, merge, export or run separation. The experimental ONNX engine and API in App are separate from the desktop process.
+Python owns the frame clock, audio device and in-memory stereo buffers. Only controls, status and waveform previews cross the desktop bridge. Full audio is decoded into RAM. The app does not yet prune unused assets, relink missing files, merge or export. The experimental ONNX engine and API in App are separate from the desktop process.
 
 Keep recordings, models, exported audio, local projects and caches outside version control.

@@ -63,4 +63,10 @@ For any other independent model, place a trusted ONNX file and a JSON manifest i
 
 The supported contract uses stereo float32 input shaped [1, 2, frames] and output shaped [1, stem count, 2, frames]. A stem can also be an object with a name field. Spectrogram models, masks and PyTorch checkpoints require separate adapters. Only use trusted files. A matching checksum verifies the file against the manifest, not the origin of either.
 
-This milestone handles discovery and session lifetime. Running separation from mixer tracks is a later step.
+## Separating a track
+
+Right-click any available track or use its branching arrow. Search installed models by name or instrument. Unload the active model to change model or device. Load a model, choose outputs and click Separate. For large models, choose only the outputs you need. Selection limits disk and mixer memory usage. Inference still computes every output.
+
+The worker reads the original track before mixer controls, converts to stereo 44.1 kHz and uses 50% overlap with a periodic Hann window. Each selected output becomes an aligned float WAV in the local library. New tracks start muted. Solo one to listen, or separate it again. The project records input and output track IDs, model checksum and inference settings.
+
+You can mix while processing. Finish or cancel before switching projects. Cancel discards staged outputs and unloads the model. Successful jobs leave it loaded for reuse.

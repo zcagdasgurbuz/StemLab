@@ -147,7 +147,14 @@ class Library:
         self._import(key, rows, self.session_name(manifest))
         return key
 
-    def _import(self, key, rows, new_name=None):
+    def save_split(self, key, parent, folder, metadata):
+        rows = [(folder / f"{i}.wav", dict(id=uid(), name=stem.replace("-", " ").capitalize(),
+                 mute=True, parent=parent, via=metadata["model"], role=stem))
+                for i,stem in enumerate(metadata["stems"])]
+        self._import(key, rows, metadata=metadata)
+        return [t["id"] for _,t in rows]
+
+    def _import(self, key, rows, new_name=None, metadata=None):
         staged = [(self._publish(path), t) for path, t in rows]
         with self.db:
             if new_name:
@@ -166,11 +173,13 @@ class Library:
                 groups.setdefault((parent, t.get("via") if parent else None), []).append(t)
             for (parent, model), outputs in groups.items():
                 op = uid()
-                self.db.execute("INSERT INTO operations(id,project_id,kind,model,created_at) VALUES (?,?,?,?,?)",
-                                (op, key, "external_split" if parent else "import", model, time_ns()))
+                kind = "separate" if metadata else ("external_split" if parent else "import")
+                self.db.execute("""INSERT INTO operations
+                    (id,project_id,kind,model,model_version,settings,created_at) VALUES (?,?,?,?,?,?,?)""",
+                    (op, key, kind, model, (metadata or {}).get("sha256"), json.dumps(metadata or {}), time_ns()))
                 if parent:
                     self.db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'in',0,'source')",
                                     (key, op, parent))
                 for i, t in enumerate(outputs):
                     self.db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'out',?,?)",
-                                    (key, op, t["id"], i, t["name"]))
+                                    (key, op, t["id"], i, t.get("role", t["name"])))

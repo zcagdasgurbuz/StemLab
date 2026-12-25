@@ -105,26 +105,54 @@ class ModelManager:
                 stderr=subprocess.DEVNULL, text=True, encoding="utf8",
                 creationflags=subprocess.CREATE_NO_WINDOW)
             self.worker = worker
+            self.item = item
             self.state = dict(status="Loading", key=key, device=device)
             Thread(target=self._observe, args=(worker,), daemon=True).start()
 
     def _observe(self, worker):
         error = None
         try:
-            result = json.loads(worker.stdout.readline())
-            if result.get("ready"):
+            for line in worker.stdout:
+                result = json.loads(line)
                 with self.lock:
-                    if self.worker is worker:
+                    if self.worker is not worker:
+                        return
+                    if "error" in result:
+                        error = result["error"]
+                    elif result.get("ready"):
                         self.state["status"] = "Loaded"
-            else:
-                error = result.get("error")
+                    elif "done" in result:
+                        self.state.update(result)
+                    elif "frames" in result:
+                        self.state.update(status="Complete", frames=result["frames"])
         except (OSError, ValueError):
-            error = "Model worker failed to initialize."
+            error = "Invalid model worker response."
+            worker.kill()
         code = worker.wait()
         with self.lock:
             if self.worker is worker:
                 self.worker = None
                 self.state = dict(status="Error", error=error or f"Model worker exited ({code})")
+
+    def submit(self, source, destination, names):
+        with self.lock:
+            if self.state["status"] != "Loaded":
+                raise ValueError("Load a model before separating.")
+            if not isinstance(names, list) or not names or len(set(names)) != len(names) or not set(names) <= set(self.item["stems"]):
+                raise ValueError("Choose valid output stems.")
+            job = dict(source=str(source), destination=str(destination), names=names)
+            self.worker.stdin.write(json.dumps(job)+"\n")
+            self.worker.stdin.flush()
+            self.state.update(status="Separating", done=0, total=0)
+            return dict(model=self.item["id"], device=self.state["device"],
+                        sha256=self.item["record"]["artifacts"]["sha256"]["onnx"],
+                        chunk=self.item["record"]["runtime"]["chunk_size_samples"],
+                        overlap=.5, stems=names)
+
+    def reset_job(self):
+        with self.lock:
+            if self.state["status"] == "Complete":
+                self.state = dict(status="Loaded", key=self.state["key"], device=self.state["device"])
 
     def status(self):
         with self.lock:

@@ -1,7 +1,12 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Session = { project:string|null, projects:{id:string,name:string}[], buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
+let separating=false
+let selectSource:(i:number)=>void
 interface Bridge {
+  split_start(id:string,names:string[]):Promise<void>
+  split_cancel():Promise<void>
+  split_finish():Promise<Pick<Session,'tracks'|'settings'>>
   model_folder(index:number|null):Promise<void>
   model_link(key:string):Promise<void>
   model_catalog():Promise<Catalog>
@@ -157,9 +162,9 @@ function navigation(data:Session){
   ;(el('buffer') as HTMLSelectElement).value=previousSize
   document.querySelector('main')!.scrollTop=0
 }
-function load(data:Session){
+function load(data:Session, current?:Setting[]){
   session=data
-  mix=structuredClone(data.settings)
+  mix=current??structuredClone(data.settings)
   el('rows').replaceChildren()
   navigation(data)
   el('empty').hidden=!!data.tracks.length
@@ -173,6 +178,10 @@ function load(data:Session){
   data.tracks.forEach((track,i)=>{
     const row=(el('track') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement
     row.style.setProperty('--color',colors[i%colors.length])
+    const split=row.querySelector<HTMLButtonElement>('.split')!
+    split.disabled=!track.frames
+    split.onclick=()=>selectSource(i)
+    row.oncontextmenu=e=>{e.preventDefault();split.click()}
     row.querySelector('b')!.textContent=track.name
     row.querySelector('b')!.title=track.name
     row.querySelector('.number')!.textContent=String(i+1).padStart(2,'0')
@@ -193,7 +202,7 @@ function load(data:Session){
   })
   refresh(false)
   draw()
-  state({playing:false,frame:0,peak:0,underruns:0})
+  if(!current)state({playing:false,frame:0,peak:0,underruns:0})
 }
 let timer=0, dirty=false, closing=false
 function savedStatus(){
@@ -220,6 +229,7 @@ async function flush(){
 }
 async function openSession(action:string,value=''){
   if(busy)return
+  if(separating)return error('Finish or cancel separation first.')
   busy=true
   el('sidebar').inert=true
   document.querySelector('header')!.inert=true
@@ -245,11 +255,13 @@ async function openSession(action:string,value=''){
 async function requestClose(){
   if(busy){closing=true;return}
   closing=false
+  if(separating&&!confirm('Cancel separation and close StemLab?'))return
   busy=true
   document.body.inert=true
   try{
     await queue
     await flush()
+    if(separating)await api.split_cancel()
     await api.finish_close()
   }catch(e){
     error(e)

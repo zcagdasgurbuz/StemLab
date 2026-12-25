@@ -8,7 +8,7 @@ type Catalog = {
   checks:{name:string,result:string}[]
   missing:string[]
 }
-type ModelState = {status:string, key?:string, device?:string, error?:string}
+type ModelState = {done?:number,total?:number,status:string, key?:string, device?:string, error?:string}
 
 function bindModels(){
   const dialog=el('modelPanel') as HTMLDialogElement
@@ -24,21 +24,75 @@ function bindModels(){
   let timer=0
   let lastMemory=0
 
+  const filter=el('findModel') as HTMLInputElement
+  function listModels(previous:string){
+    const terms=filter.value.toLowerCase().trim().split(/\s+/)
+    const matches=catalog.models.filter(m=>{
+      const label=[m.name,...m.stems].join(' ').toLowerCase().replaceAll('-',' ')
+      return terms.every(t=>label.includes(t.replaceAll('-',' ')))
+    })
+    key.replaceChildren(...matches.map(m=>new Option(m.name,m.id)))
+    if(matches.some(m=>m.id===previous))key.value=previous
+  }
+  filter.oninput=()=>{
+    listModels(key.value)
+    prepare.disabled=!key.value||!device.value
+    details()
+  }
+  const start=el('splitStart') as HTMLButtonElement
+  const cancel=el('jobCancel') as HTMLButtonElement
+  const search=el('findStem') as HTMLInputElement
+  const meter=el('jobMeter') as HTMLProgressElement
+  let source=-1, rendered='', ready=false, cancelling=false
+  const inputs=()=>Array.from(document.querySelectorAll<HTMLInputElement>('#choices input'))
+  const selected=()=>inputs().filter(c=>c.checked).map(c=>c.value)
+  function count(){
+    const n=selected().length
+    start.disabled=!ready||!n||separating
+    start.textContent=n?'Separate ('+n+')':'Separate'
+  }
+  function choices(item:Catalog['models'][number]){
+    if(rendered===item.id)return
+    rendered=item.id
+    search.value=''
+    el('choices').replaceChildren()
+    for(const name of item.stems){
+      const label=document.createElement('label')
+      const box=document.createElement('input')
+      box.type='checkbox'
+      box.value=name
+      box.checked=item.stems.length<=6
+      box.onchange=count
+      label.append(box,name.replaceAll('-',' '))
+      el('choices').append(label)
+    }
+  }
+  search.oninput=()=>{
+    for(const c of inputs())c.parentElement!.hidden=!c.parentElement!.textContent!.toLowerCase().includes(search.value.trim().toLowerCase())
+  }
+  for(const id of ['allStems','noStems'])el(id).onclick=()=>{
+    for(const c of inputs())c.checked=id==='allStems'
+    count()
+  }
   function details(){
     const item=catalog.models.find(m=>m.id===key.value)
     text('modelInfo',item?
       [item.source,item.stems.length+' stems',Math.round(item.size/1048576)+' MiB on disk'].join(' · '):
-      'No compatible models found.')
+      filter.value?'No matching models.':'No compatible models found.')
     text('modelPath',item?.location||'')
-    el('stemDetails').hidden=!item
+    el('stemDetails').hidden=!item||source>=0
+    el('splitBox').hidden=!item||source<0
+    if(item&&source>=0)choices(item)
+    count()
     text('stemNames',item?.stems.join(' · ')||'')
   }
   function show(state:ModelState){
+    ready=state.status==='Loaded'
     loading=state.status==='Loading'
-    const active=loading||state.status==='Loaded'
+    const active=loading||ready||separating
     if(state.key)key.value=state.key
     if(state.device)device.value=state.device
-    key.disabled=device.disabled=active
+    filter.disabled=key.disabled=device.disabled=active
     prepare.disabled=active||!key.value||!device.value
     release.disabled=!active
     refresh.disabled=active
@@ -68,7 +122,7 @@ function bindModels(){
     if(updating)return
     try{
       const state=await api.model_status()
-      if(!updating&&catalog)show(state)
+      if(!updating&&catalog&&!separating)show(state)
       if(dialog.open&&Date.now()-lastMemory>1800){
         lastMemory=Date.now()
         await memory()
@@ -133,18 +187,19 @@ function bindModels(){
   async function change(action:'refresh'|'load'|'unload',folder?:number|null){
     if(updating)return
     updating=true
+    start.disabled=true
     add.disabled=true
     el('folders').querySelectorAll('button').forEach(b=>b.disabled=true)
-    refresh.disabled=prepare.disabled=release.disabled=key.disabled=device.disabled=true
+    filter.disabled=refresh.disabled=prepare.disabled=release.disabled=key.disabled=device.disabled=true
     text('loadStatus',action==='refresh'?'Scanning…':action==='load'?'Loading…':'Unloading…')
     try{
       if(action==='refresh'){
         const oldKey=key.value, oldDevice=device.value
         if(folder!==undefined)await api.model_folder(folder)
         catalog=await api.model_catalog()
-        key.replaceChildren(...catalog.models.map(m=>new Option(m.name,m.id)))
+        filter.value=''
+        listModels(oldKey)
         device.replaceChildren(...Object.entries(catalog.devices).map(([k,v])=>new Option(v,k)))
-        if(catalog.models.some(m=>m.id===oldKey))key.value=oldKey
         if(oldDevice in catalog.devices)device.value=oldDevice
         text('modelWarning',catalog.warnings.join(' · ')||(!device.value?'No ONNX runtime found.':''))
         setup()
@@ -169,7 +224,78 @@ function bindModels(){
   el('setupPrompt').onclick=()=>view('setupView')
   add.onclick=()=>change('refresh',null)
   key.onchange=details
-  el('models').onclick=()=>{dialog.showModal();change('refresh')}
+  selectSource=i=>{
+    if(separating)return error('Finish or cancel separation first.')
+    if(busy||updating)return
+    source=i
+    rendered=''
+    el('sourceName').hidden=i<0
+    text('sourceName',i<0?'':'Separate '+session.tracks[i].name)
+    el('splitBox').hidden=true
+    view('libraryView')
+    dialog.showModal()
+    change('refresh')
+  }
+  el('models').onclick=()=>selectSource(-1)
+  cancel.onclick=()=>{cancelling=true;cancel.disabled=true;text('jobInfo','Cancelling...')}
+  start.onclick=async()=>{
+    if(updating||separating||busy||source<0||!ready)return
+    let finishing=false
+    const track=session.tracks[source], names=selected()
+    if(!names.length)return
+    separating=true
+    cancelling=false
+    cancel.disabled=false
+    dialog.close()
+    clearTimeout(timer)
+    el('job').hidden=false
+    text('jobName','Separating '+track.name)
+    text('jobInfo','Starting...')
+    meter.removeAttribute('value')
+    try{
+      await api.split_start(track.id,names)
+      while(!cancelling){
+        await new Promise(resolve=>setTimeout(resolve,350))
+        if(busy||cancelling)continue
+        const s=await api.model_status()
+        if(cancelling)break
+        if(s.status==='Complete'){
+          finishing=busy=true
+          cancel.disabled=true
+          el('desk').inert=true
+          text('jobInfo','Saving tracks...')
+          await queue
+          await flush()
+          const result=await api.split_finish()
+          const main=document.querySelector('main')!, scroll=main.scrollTop
+          load({...session,tracks:session.tracks.concat(result.tracks),
+            settings:session.settings.concat(result.settings)},mix.concat(result.settings))
+          main.scrollTop=scroll
+          state(await api.status())
+          text('message','Added '+names.length+' muted · Solo a stem to listen')
+          return
+        }
+        if(s.status!=='Separating')throw Error(s.error||'Worker stopped.')
+        if(s.total){
+          meter.max=s.total
+          meter.value=s.done||0
+          text('jobInfo',Math.round(100*meter.value/meter.max)+'%')
+        }
+      }
+      await api.split_cancel()
+      text('message','Cancelled · Model unloaded')
+    }catch(e){
+      error(e)
+      await api.split_cancel().catch(error)
+    }finally{
+      separating=false
+      el('job').hidden=true
+      el('desk').inert=false
+      if(finishing)busy=false
+      pollModel()
+      if(closing)requestClose()
+    }
+  }
   el('hideModels').onclick=()=>dialog.close()
   prepare.onclick=()=>change('load')
   release.onclick=()=>change('unload')

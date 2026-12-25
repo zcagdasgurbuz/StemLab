@@ -35,13 +35,21 @@
     <button data-view="setupView">Setup</button>
   </div>
   <div id="libraryView">
+  <b id="sourceName" hidden></b>
   <label for="modelKey">Model</label>
+  <input id="findModel" type="search" placeholder="Find a model by name or instrument" aria-label="Search installed models">
   <select id="modelKey"></select>
   <small id="modelInfo"></small>
   <details id="stemDetails"><summary>Output stems</summary><small id="stemNames"></small></details>
   <label for="device">Run on</label>
   <select id="device"></select>
   <div class="line modelActions"><small id="loadStatus" role="status"></small><span class="space"></span><button id="release">Unload</button><button id="prepare">Load model</button></div>
+  <div id="splitBox" hidden>
+    <div class="line"><b>Output stems</b><button id="allStems">All</button><button id="noStems">None</button></div>
+    <input id="findStem" type="search" placeholder="Filter instruments" aria-label="Filter instruments">
+    <div id="choices"></div>
+    <div class="line"><small>New tracks start muted.</small><span class="space"></span><button id="splitStart" disabled>Separate</button></div>
+  </div>
   <div class="memoryBox"><small>GPU memory · All applications</small><div class="line"><small id="gpuName">GPU memory</small><span class="space"></span><small id="gpuValue"></small></div><progress id="vram" max="1" value="0"></progress></div>
   <small id="modelPath"></small>
   <button id="setupPrompt" hidden>View setup instructions</button>
@@ -114,6 +122,7 @@
   <div id="meter"><div></div></div>
   <span class="space"></span>
 </section>
+<div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
 <div id="desk">
   <div class="row ruler"><div class="label">TRACKS <span id="count"></span><span class="space"></span><button id="reset">Reset mix</button></div><div id="ticks" class="lane"></div></div>
   <div id="rows"></div>
@@ -129,7 +138,7 @@
 <template id="track">
  <div class="row track">
   <div class="strip">
-   <div class="line"><small class="number"></small><b></b><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button></div>
+   <div class="line"><small class="number"></small><b></b><button class="split" title="Separate track" aria-label="Separate track"><svg viewBox="0 0 24 24"><path d="M3 12h5c5 0 4-7 9-7h4m-4-3 4 3-4 3M8 12c5 0 4 7 9 7h4m-4-3 4 3-4 3"/></svg></button><button class="mute" title="Mute">M</button><button class="solo" title="Solo">S</button></div>
    <div class="line controls">
     <div><small>Gain <output></output></small><input aria-label="Gain in decibels" type="range" min="0" max="100" step="0.5"></div>
     <div><small>Pan <output></output></small><input aria-label="Stereo balance" type="range" min="-100" max="100"></div>

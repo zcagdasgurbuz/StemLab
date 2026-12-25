@@ -112,4 +112,18 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #modelPanel .modelActions #loadStatus{flex:1 1 130px}
 #welcome .line{flex-wrap:wrap}
 
+#sourceName{display:block;color:var(--mint);overflow-wrap:anywhere;white-space:normal}
+.strip .line{gap:6px}
+.split{display:grid;place-items:center;color:var(--mint)}
+#job,#splitBox{padding:14px;background:#101d20;border:1px solid #294b43;border-radius:10px;margin-bottom:16px}
+#jobMeter,#choices input{accent-color:var(--mint)}
+#job{position:sticky;top:0;z-index:2}
+#jobMeter{width:24%}
+#choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:180px;overflow:auto;margin:10px 0}
+#choices label{display:flex;align-items:center;gap:8px;margin:0;padding:7px;cursor:pointer;overflow-wrap:anywhere}
+#choices label:hover{background:#203536}
+#choices input{width:16px;height:16px;margin:0;flex:none}
+#findModel,#findStem{height:34px;padding:7px 10px;border-radius:6px;border:1px solid var(--edge);background:#161b22;color:white;cursor:text}
+#findModel{margin:0 0 8px}
+#splitStart{background:var(--mint);color:#102e25}
 #installGuide summary{color:var(--mint);padding:0;margin-top:8px}

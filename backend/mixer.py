@@ -78,6 +78,14 @@ class Mixer:
             self.playing = False
             self.peak = 0.
 
+    def append_muted(self, tracks):
+        # Aligned children fit their parent. Existing routes and cursor stay live.
+        settings = [dict(gain=0, pan=0, mute=True, solo=False) for _ in tracks]
+        with self.lock:
+            self.tracks = self.tracks + tracks
+            self.settings = self.settings + settings
+        return settings
+
     def mix(self, settings):
         if settings == self.settings:
             return

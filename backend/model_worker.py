@@ -50,8 +50,16 @@ if __name__ == "__main__":
         folder, key, device = sys.argv[1:]
         item = discover(Path(folder), shared=Path(folder))[0][key]
         infer = load(item, device)
+        from separation import separate
         print(json.dumps({"ready": True}), flush=True)
-        sys.stdin.readline()
+
+        def progress(done, total):
+            print(json.dumps(dict(done=done, total=total)), flush=True)
+
+        for line in sys.stdin:
+            job = json.loads(line)
+            frames = separate(infer, item, job["source"], job["destination"], job["names"], progress)
+            print(json.dumps(dict(frames=frames)), flush=True)
     except Exception as exc:
         print(json.dumps({"error": str(exc)[:300]}), flush=True)
         sys.exit(1)

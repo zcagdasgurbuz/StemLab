@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 from threading import Lock, Thread
 
@@ -20,6 +21,7 @@ class Bridge:
         self._library = library
         self._models = ModelManager(library.root)
         self._key = None
+        self._job = None
         self._ids = []
         self._allow_close = False
         self._mixer = Mixer()
@@ -103,6 +105,7 @@ class Bridge:
 
     def project(self, action, value):
         with self._commands:
+            self._idle()
             if action == "new":
                 return self._load(self._library.create(value))
             if action == "close":
@@ -118,6 +121,7 @@ class Bridge:
             file_types=("Audio (*.wav;*.flac;*.mp3;*.ogg;*.aiff)",))
         if files:
             with self._commands:
+                self._idle()
                 if not self._key:
                     raise ValueError("Create a project first.")
                 self._library.add(self._key, files)
@@ -172,7 +176,63 @@ class Bridge:
         self._models.start(key, device)
 
     def model_unload(self):
-        self._models.stop()
+        with self._commands:
+            self._idle()
+            self._models.stop()
+
+    def _idle(self):
+        if self._job:
+            raise ValueError("Finish or cancel separation first.")
+
+    def split_start(self, track_id, names):
+        with self._commands:
+            self._idle()
+            index = self._ids.index(track_id)
+            source = self._mixer.tracks[index]
+            if not len(source.samples):
+                raise ValueError("Source audio is offline.")
+            row = self._library.tracks(self._key)[index]
+            tmp = tempfile.TemporaryDirectory(dir=self._library.staging)
+            try:
+                metadata = self._models.submit(self._library.path(row["digest"]), tmp.name, names)
+                self._job = (track_id, tmp, metadata)
+            except Exception:
+                tmp.cleanup()
+                raise
+
+    def _cleanup(self):
+        if self._job:
+            _, tmp, _ = self._job
+            self._job = None
+            tmp.cleanup()
+
+    def split_cancel(self):
+        with self._commands:
+            if self._job:
+                self._models.stop()
+                self._cleanup()
+
+    def split_finish(self):
+        with self._commands:
+            if not self._job or self._models.status()["status"] != "Complete":
+                raise ValueError("Separation has not completed.")
+            parent, tmp, metadata = self._job
+            folder = Path(tmp.name)
+            try:
+                tracks = [Track.read(folder / f"{i}.wav", stem.replace("-", " ").capitalize())
+                          for i, stem in enumerate(metadata["stems"])]
+                length = len(self._mixer.tracks[self._ids.index(parent)].samples)
+                if any(len(t.samples) != length for t in tracks):
+                    raise ValueError("Separated audio is out of sync.")
+                ids = self._library.save_split(self._key, parent, folder, metadata)
+                self._ids.extend(ids)
+                settings = self._mixer.append_muted(tracks)
+                return dict(settings=settings, tracks=[
+                    dict(id=k, name=t.name, frames=length, peaks=t.peaks)
+                    for k, t in zip(ids, tracks)])
+            finally:
+                self._models.reset_job()
+                self._cleanup()
 
     def model_status(self):
         return self._models.status()
@@ -225,6 +285,7 @@ def main():
         if api._stream:
             api._stream.close()
         api._models.stop(closing=True)
+        api._cleanup()
         library.close()
 
 

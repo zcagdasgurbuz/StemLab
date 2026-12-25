@@ -35,6 +35,12 @@ class ExportTests(unittest.TestCase):
                    for n in b.notes if n.type == gp.models.NoteType.normal]
         self.assertEqual(attacks, [(1440, 2, 3), (1440, 6, 0), (2400, 2, 5), (10560, 1, 10)])
 
+    def test_open_string_tie_before_fretted_tie_in_same_bar(self):
+        score = fixture()
+        score["notes"] = [dict(string=2, fret=0, midi=61, tick=1, end=3),
+                          dict(string=2, fret=2, midi=63, tick=3, end=5)]
+        self.assertTrue(gp5.encode(score))
+
     def test_invalid_overlap_preserves_destination(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "part.gp5"

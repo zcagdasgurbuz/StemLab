@@ -88,7 +88,20 @@ def encode(score):
     buf.seek(0)
     parsed = gp.parse(buf)
     part = parsed.tracks[0]
-    actual = [_signature(b) for bar in part.measures for b in bar.voices[0].beats]
+    # GP5 writes a placeholder zero for ties. PyGuitarPro 0.11 looks up
+    # equal beats by value, which can select an earlier open-string tie.
+    # Resolve each continuation from the preceding decoded beat instead.
+    actual = []
+    previous = {}
+    for bar in part.measures:
+        for beat in bar.voices[0].beats:
+            for note in beat.notes:
+                if note.type == m.NoteType.tie:
+                    if note.string not in previous:
+                        raise ValueError("Broken GP5 tie. No file was saved.")
+                    note.value = previous[note.string]
+            actual.append(_signature(beat))
+            previous = {n.string: n.value for n in beat.notes}
     if (actual != expected or parsed.tempo != song.tempo or part.offset != track.offset
             or [s.value for s in part.strings] != score["tuning"]
             or len(part.measures) != len(track.measures)

@@ -117,10 +117,14 @@ function bindAnalysis(){
     if(!tabScore||saving)return
     const score=tabScore
     saving=saveTab.disabled=true
+    text('tabInfo','Saving GP5...')
     try{
       const path=await api.export_tab(score)
-      if(path&&tabScore===score)text('tabInfo','Saved '+path)
-    }catch(e){error(e)}
+      text('tabInfo',path?'Saved '+path:'Export cancelled')
+    }catch(e){
+      text('tabInfo',e instanceof Error?e.message:String(e))
+      error(e)
+    }
     finally{saving=false;saveTab.disabled=!tabScore?.notes.length}
   }
   let problems:Record<string,string>={}

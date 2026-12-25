@@ -7,7 +7,7 @@ let separating=false
 let selectSource:(i:number)=>void
 interface Bridge {
   analysis_available():Promise<boolean>
-  analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean,force:boolean):Promise<{data:AnalysisMap,cached:boolean}>
+  analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean,force:boolean,independent:boolean):Promise<{data:AnalysisMap,cached:boolean}>
   analysis_cancel():Promise<void>
   trash_preview(key:string|null):Promise<TrashPlan>
   trash_delete(key:string|null,preview:TrashPlan):Promise<{removed:number,failed:number,lists:Lists}>

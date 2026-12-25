@@ -1,6 +1,6 @@
 type Overrides={bpm?:number,key?:string,tuning?:number,offset?:number,meter?:string}
 type TimedLabel=[number,number,string]
-type AnalysisMap=Record<string,{neural?:boolean,tasks:string[],overrides:Overrides,reference:boolean,
+type AnalysisMap=Record<string,{neural?:boolean,tasks:string[],overrides:Overrides,reference:boolean,independent?:boolean,
   result:Overrides & {notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string}}>
 let updateMusicSelection=()=>{},drawMusic=()=>{},musicPosition=(_seconds:number)=>{}
 
@@ -13,6 +13,17 @@ function measureBeats(start:number,end:number,detected:number[]|undefined,step:n
 function beatIndex(starts:number[],time:number){
   const next=starts.findIndex(t=>t>time)
   return next<0?starts.length-1:Math.max(0,next-1)
+}
+
+function trackMusic(map:AnalysisMap,id:string){
+  const entry=map[id]
+  const reference=Object.keys(map).find(key=>map[key].reference)
+  const timingId=entry&&!entry.independent&&reference?reference:id
+  const timing=map[timingId], overrides=timing?.overrides||{}
+  const music={...entry?.result,...entry?.overrides,
+    bpm:overrides.bpm??timing?.result.bpm,offset:overrides.offset??timing?.result.offset,
+    beats:timing?.result.beats,downbeats:timing?.result.downbeats,meter:overrides.meter||'4/4'}
+  return {music,overrides,timingId,useSong:timingId!==id}
 }
 
 function bindAnalysis(){
@@ -73,13 +84,7 @@ function bindAnalysis(){
   }
   drawMusic=()=>{
     const map=session.analysis||{}, entry=map[source.value]
-    const reference=Object.values(map).find(a=>a.reference)
-    const useSong=entry&&!entry.reference&&!entry.result.bpm&&!entry.overrides.bpm&&!!(reference?.overrides.bpm||reference?.result.bpm)
-    const timing=useSong?reference:entry
-    const overrides={...timing?.overrides,...entry?.overrides}
-    const music={...entry?.result,...entry?.overrides,
-      bpm:overrides.bpm??timing?.result.bpm,offset:overrides.offset??timing?.result.offset,
-      beats:timing?.result.beats,downbeats:timing?.result.downbeats,meter:overrides.meter||'4/4'}
+    const {music,overrides,timingId,useSong}=trackMusic(map,source.value)
     const duration=session.length/session.rate
     const width=el('ticks').clientWidth
     const chords=music.chords||[]
@@ -101,7 +106,7 @@ function bindAnalysis(){
     const beat=60/(music.bpm||120)*4/den, bar=num*beat
     const offset=music.offset||0
     const detected=!!music.downbeats?.length && !overrides.bpm && overrides.offset===undefined && !overrides.meter
-    const length=(session.tracks.find(t=>t.id===source.value)?.frames||session.length)/session.rate
+    const length=(session.tracks.find(t=>t.id===timingId)?.frames||session.length)/session.rate
     const bars=detected?music.downbeats!.filter(t=>t<length):Array.from({length:Math.max(0,Math.ceil((length-offset)/bar))},(_,i)=>offset+i*bar)
     if(sheet){
       renderSheet(chords,bars,length,detected?Math.min(length,(music.beats?.at(-1)??bars.at(-1)!)+beat):length,
@@ -293,14 +298,30 @@ function bindAnalysis(){
     const button=el(id+'Toggle')
     button.onclick=()=>{button.setAttribute('aria-pressed',String(!enabled(id)));draw()}
   }
+  const mode=el('timingMode') as HTMLSelectElement
+  function timingControls(){
+    const follow=mode.value==='inherit'
+    const ref=session.tracks.find(t=>session.analysis[t.id]?.reference)
+    tasks.tempo.checked=!follow
+    tasks.tempo.disabled=true
+    for(const id of ['manualBpm','manualOffset','manualMeter'])input(id).disabled=follow
+    text('timingHint',follow
+      ?ref?'Beats and bars follow '+ref.name+'. Chords and melody come from this track.':'Analyze the full mix to set the project grid.'
+      :mode.value==='project'?'This grid sets the beats and bars for tracks following the project.':'Only this track uses its own beat and bar estimates.')
+  }
+  mode.onchange=timingControls
   function populate(){
     const saved=session.analysis[track.value], settings=saved?.overrides||{}
     const first=!Object.values(session.analysis).some(a=>a.reference)
-    input('songReference').checked=saved?.reference??first
+    const original=session.tracks.find(t=>t.kind==='import'&&!t.group&&t.frames)
+    const project=saved?.reference||(first&&original?.id===track.value)
+    mode.options[0].disabled=!!saved?.reference
+    mode.value=saved?.independent?'independent':project?'project':'inherit'
     const guitar=/guitar/i.test(track.selectedOptions[0]?.text||'')
     for(const [task,box] of Object.entries(tasks)){
-      box.checked=saved?saved.tasks.includes(task):first?task!=='notes':guitar?task==='harmony':task==='notes'
+      box.checked=saved?saved.tasks.includes(task):project?task!=='notes':guitar?task==='harmony':task==='notes'
     }
+    timingControls()
     input('manualBpm').value=String(settings.bpm??'')
     input('manualOffset').value=String(settings.offset??'')
     input('manualTuning').value=String(settings.tuning??'')
@@ -308,7 +329,7 @@ function bindAnalysis(){
     input('manualMeter').value=settings.meter||''
     engine.value=available&&saved?.neural!==false?'neural':'classic'
     const result=saved?.result
-    text('estimates',result?(saved?.neural?'Neural':'Built-in')+' · '+[describe(result),result.device?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
+    text('estimates',result?(saved?.neural?'Neural':'Built-in')+' · Track estimate · '+[describe(result),result.device?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
     text('analysisRun',saved?'Reanalyze':'Analyze')
     text('analysisStatus',saved?'Run again without using the cache. Manual settings stay in effect.':'Only this track will be analyzed.')
   }
@@ -342,12 +363,11 @@ function bindAnalysis(){
     text('analysisStatus','Analyzing locally…')
     const current=session
     try{
-      const response=await api.analyze_track(session.project!,track.value,selected,overrides,input('songReference').checked,engine.value==='neural',force)
+      const response=await api.analyze_track(session.project!,track.value,selected,overrides,mode.value==='project',engine.value==='neural',force,mode.value==='independent')
       if(session!==current){text('analysisStatus','Project changed. Reopen Analyze.');return}
       session.analysis=response.data
       updateMusicSelection()
-      source.value=response.data[track.value].result.chords?.length?track.value:
-        session.tracks.find(t=>response.data[t.id]?.reference)?.id||track.value
+      source.value=track.value
       const index=session.tracks.findIndex(t=>t.id===track.value)
       revealTrack(index)
       foldRows()

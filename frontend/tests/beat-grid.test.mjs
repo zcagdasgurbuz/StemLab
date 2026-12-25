@@ -5,7 +5,30 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 
 const code=stripTypeScriptTypes(readFileSync(new URL('../analysis.ts',import.meta.url),'utf8'))
-const {measureBeats,beatIndex}=runInNewContext(code+'\n;({measureBeats,beatIndex})')
+const {measureBeats,beatIndex,trackMusic}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic})')
+
+test('project grid replaces stem timing while preserving local musical events',()=>{
+  const mix={reference:true,overrides:{meter:'4/4'},result:{bpm:120,offset:.1,beats:[.1,.6],downbeats:[.1,2.1]}}
+  const vocal={overrides:{bpm:115,meter:'3/4',offset:.7,key:'E minor'},
+    result:{bpm:115.4,beats:[.7],downbeats:[.7],notes:[[.7,1,'E4']],chords:[[1,2,'Em']]}}
+  const shared=trackMusic({mix,vocal},'vocal')
+  assert.equal(shared.timingId,'mix')
+  assert.equal(shared.music.bpm,120)
+  assert.equal(shared.music.offset,.1)
+  assert.equal(shared.music.meter,'4/4')
+  assert.equal(shared.music.beats,mix.result.beats)
+  assert.equal(shared.music.downbeats,mix.result.downbeats)
+  assert.equal(shared.music.notes,vocal.result.notes)
+  assert.equal(shared.music.chords,vocal.result.chords)
+  assert.equal(shared.music.key,'E minor')
+  for(const map of [{vocal},{mix,vocal:{...vocal,independent:true}}]){
+    const local=trackMusic(map,'vocal')
+    assert.equal(local.timingId,'vocal')
+    assert.equal(local.music.bpm,115)
+    assert.equal(local.music.meter,'3/4')
+    assert.equal(local.music.downbeats,vocal.result.downbeats)
+  }
+})
 
 test('detected beat timing stays within one measure and follows tempo changes',()=>{
   const starts=measureBeats(2,4,[1.52,2,2.48,2.97,3.51,4],0.5,4)

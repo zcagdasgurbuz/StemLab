@@ -77,7 +77,7 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Analyze in the mixer
 
-Select a full mix and click **Analyze**. Enable **Use as the song reference** and select Tempo and Key, chords & tuning. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run Melody separately. Each waveform shows its own pitch contour. The live note follows the selected track, and the live chord follows the analysis dropdown.
+Select a full mix and click **Analyze**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run Melody separately. Each waveform shows its own pitch contour. The live note follows the selected track, and the live chord follows the analysis dropdown.
 
 Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. The dropdown switches between analyzed sources. Reopen Analyze on a track to review its estimates or change settings. **Reanalyze** bypasses the cache and updates the shared estimate only after success. Identical audio with the same analysis configuration shares that result. Each track retains its own manual overrides. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.
 
@@ -95,9 +95,11 @@ The optional engine reuses the isolated separator Python environment. After sett
 
 The installer verifies pinned downloads of [Beat This!](https://github.com/CPJKU/beat_this) 1.1.0 with final0 and [ChordMini](https://github.com/ptnghia-j/ChordMini) with ChordNet 2E1D. Weights and code stay under Cache. Analysis runs locally with CUDA when available and otherwise CPU. The original CPU analyzer remains selectable.
 
-Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and enable Tempo and Key, chords & tuning. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. Melody and tuning use the existing estimators. Tuning overrides affect pitch analysis, not ChordNet's trained frequency bins.
+Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and choose **Use this track as project timing** with **Key, chords & tuning**. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. Melody and tuning use the existing estimators. Tuning overrides affect pitch analysis, not ChordNet's trained frequency bins.
 
-To analyze a single instrument, select its track, choose **Analyze**, and check **Key, chords & tuning**. Leave **Use as the song reference** off to keep the current reference. If you leave Tempo off, StemLab borrows timing from the reference while using only the selected track for chords. Enable Tempo to estimate the instrument's own timing.
+To analyze a single instrument, select its track, choose **Analyze**, and check **Key, chords & tuning**. **Follow project** uses the same beats, bar boundaries and meter as the timing source, even when a stem has an older tempo estimate. Chords, melody, key and tuning still come from the selected track. Choose **Independent timing** and run analysis to give one track its own grid. To change the project grid, analyze another track with **Use this track as project timing**.
+
+When opening older projects, StemLab prefers the earliest imported recording with a usable tempo over a previously selected separated stem. This leaves saved estimates intact. An explicit project timing choice takes priority.
 
 **Grid** in the chord sheet displays numbered beats. Click a number to seek to the beat or a chord to hear its original onset within the measure. The highlighted column follows playback. With a fixed grid, each column represents a meter subdivision.
 

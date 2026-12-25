@@ -258,8 +258,8 @@ class Bridge:
     def analysis_available(self):
         return analysis.analysis_models.ready()
 
-    def analyze_track(self, key, track, tasks, overrides, reference, neural=False, force=False):
-        return analysis.run(self, key, track, tasks, overrides, reference, neural, force)
+    def analyze_track(self, key, track, tasks, overrides, reference, neural=False, force=False, independent=False):
+        return analysis.run(self, key, track, tasks, overrides, reference, neural, force, independent)
 
     def analysis_cancel(self):
         with self._commands:

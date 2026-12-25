@@ -53,8 +53,12 @@
     <fieldset id="analysisFields">
       <label>Source track<select id="analysisTrack"></select></label>
       <label>Analysis engine<select id="engineChoice"><option value="neural">Beat This! + ChordMini · Experimental</option><option value="classic">Built-in · CPU</option></select></label>
-      <label><input type="checkbox" id="songReference"> Use as the song reference</label>
-      <small>For guitar chords, choose Key, chords & tuning. Leave Tempo off to use the song reference grid. Melody follows one note at a time.</small>
+      <label>Timing<select id="timingMode">
+        <option value="inherit">Follow project</option>
+        <option value="project">Use this track as project timing</option>
+        <option value="independent">Independent timing</option>
+      </select></label>
+      <small id="timingHint"></small>
       <div class="line">
         <label><input type="checkbox" id="taskTempo"> Tempo</label>
         <label><input type="checkbox" id="taskHarmony"> Key, chords & tuning</label>

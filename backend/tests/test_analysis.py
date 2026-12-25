@@ -81,6 +81,16 @@ class AnalysisPersistence(unittest.TestCase):
                 self.assertEqual(data[first]["overrides"]["bpm"], 120)
                 self.assertTrue(data[second]["reference"])
                 self.assertEqual(data[second]["overrides"]["bpm"], 90)
+                # A legacy selection on a stem should not displace the original.
+                lib.db.execute("UPDATE track_analysis SET timing_mode=NULL")
+                legacy = analysis.view(lib.db, key)
+                self.assertTrue(legacy[first]["reference"])
+                self.assertFalse(legacy[second]["reference"])
+                self.assertEqual(legacy[second]["overrides"]["bpm"], 90)
+                analysis.run(bridge, key, second, tasks, {"bpm":90}, False, independent=True)
+                self.assertTrue(analysis.view(lib.db, key)[second]["independent"])
+                analysis.run(bridge, key, second, tasks, {"bpm":90}, True)
+                self.assertEqual(analysis.view(lib.db, key), data)
                 with patch("analysis.subprocess.Popen") as worker:
                     worker.return_value.returncode = 1
                     worker.return_value.communicate.return_value = ("", "")

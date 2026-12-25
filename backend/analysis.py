@@ -37,23 +37,45 @@ def init(db):
     db.execute("""CREATE TABLE IF NOT EXISTS track_analysis(
         track_id TEXT PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
         config TEXT NOT NULL, overrides TEXT NOT NULL, reference INTEGER NOT NULL)""")
+    if "timing_mode" not in {row[1] for row in db.execute("PRAGMA table_info(track_analysis)")}:
+        db.execute("ALTER TABLE track_analysis ADD COLUMN timing_mode TEXT")
 
 
 def view(db, key):
-    rows = db.execute("""SELECT t.id, a.config, a.overrides, a.reference, c.result
+    rows = db.execute("""SELECT t.id, a.config, a.overrides, a.reference, c.result, a.timing_mode,
+        EXISTS(SELECT 1 FROM operation_tracks o JOIN operations op ON op.id=o.operation_id
+               WHERE o.track_id=t.id AND o.direction='out' AND op.kind='import')
         FROM tracks t JOIN track_analysis a ON t.id=a.track_id
         JOIN analysis_cache c ON c.digest=t.digest AND c.config=a.config
-        WHERE t.project_id=? AND t.removed_at IS NULL""", (key,))
+        WHERE t.project_id=? AND t.removed_at IS NULL ORDER BY t.rowid""", (key,))
     data = {}
-    for tid, config, overrides, reference, result in rows:
+    candidates = []
+    for tid, config, overrides, reference, result, mode, imported in rows:
         params = json.loads(config)
         if params["version"] == VERSION:
             data[tid] = dict(neural="engine" in params, tasks=params["tasks"],
-                             overrides=json.loads(overrides), reference=bool(reference), result=json.loads(result))
+                             overrides=json.loads(overrides), reference=False,
+                             independent=mode == "independent", result=json.loads(result))
+            entry = data[tid]
+            if entry["independent"] or not (entry["overrides"].get("bpm") or entry["result"].get("bpm")):
+                continue
+            # Legacy references were also display selections. Prefer the original
+            # import unless the user explicitly chose a timing source.
+            if mode == "project":
+                candidates.append((0, tid))
+            elif imported:
+                candidates.append((1, tid))
+            elif reference:
+                candidates.append((2, tid))
+    if candidates:
+        source = min(candidates, key=lambda item: item[0])[1]
+        data[source]["reference"] = True
     return data
 
 
-def run(bridge, key, track, tasks, overrides, reference, neural=False, force=False):
+def run(bridge, key, track, tasks, overrides, reference, neural=False, force=False, independent=False):
+    if reference and independent:
+        raise ValueError("A project timing source cannot use independent timing.")
     validate(tasks, overrides)
     params = dict(version=VERSION, tasks=sorted(set(tasks)), tuning=overrides.get("tuning"))
     python = sys.executable
@@ -94,10 +116,12 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
                     ON CONFLICT(digest,config) DO UPDATE SET result=excluded.result""",
                     (digest, config, output))
             if reference:
-                lib.db.execute("""UPDATE track_analysis SET reference=0 WHERE track_id IN
+                lib.db.execute("""UPDATE track_analysis SET reference=0, timing_mode='inherit' WHERE reference=1 AND track_id IN
                     (SELECT id FROM tracks WHERE project_id=?)""", (key,))
-            lib.db.execute("INSERT OR REPLACE INTO track_analysis VALUES (?,?,?,?)",
-                           (track, config, json.dumps(overrides), int(bool(reference))))
+            mode = "project" if reference else "independent" if independent else "inherit"
+            lib.db.execute("""INSERT OR REPLACE INTO track_analysis
+                (track_id,config,overrides,reference,timing_mode) VALUES (?,?,?,?,?)""",
+                (track, config, json.dumps(overrides), int(bool(reference)), mode))
         return dict(data=view(lib.db, key), cached=bool(cached))
 
 

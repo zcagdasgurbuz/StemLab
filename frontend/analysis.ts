@@ -80,6 +80,11 @@ function playingAttacks(events:Attack[],t:number){
   return result
 }
 
+function sheetTarget(map:AnalysisMap,selected:string,current:string){
+  const result=map[selected]?.result
+  return result?.notes?.length||result?.chords?.length?selected:current
+}
+
 function bindAnalysis(){
   const dialog=el('analysisPanel') as HTMLDialogElement
   const source=el('musicSource') as HTMLSelectElement
@@ -131,6 +136,13 @@ function bindAnalysis(){
     const label=chord?'Chord '+chord:''
     if(el('liveHarmony').textContent!==label)text('liveHarmony',label)
   }
+  function updateSheetButton(){
+    const id=el('sheetPanel').hidden?sheetTarget(session.analysis,selectedId,source.value):source.value
+    const result=session.analysis[id]?.result
+    el('sheetToggle').hidden=!(result?.chords?.length||result?.notes?.length)
+    text('sheetToggle',result?.chords?.length?'Chord sheet':'Note sheet')
+    return id
+  }
   updateMusicSelection=()=>{
     const map=session.analysis||{}
     el('musicBar').hidden=!session.length
@@ -143,6 +155,7 @@ function bindAnalysis(){
       source.replaceChildren(...analyzed.map(t=>new Option((map[t.id].reference?'Song · ':'')+t.name,t.id)))
       source.value=analyzed.find(t=>map[t.id].reference)?.id||analyzed.find(t=>t.id===old)?.id||analyzed[0]?.id||''
     }
+    updateSheetButton()
     input('analyze').disabled=separating||!session.length
     musicPosition(time)
   }
@@ -165,10 +178,9 @@ function bindAnalysis(){
     const notes=part?allNotes.filter(n=>n[3]===part):allNotes
     const sheetReady=!!entry&&!!(chords.length||notes.length)
     const title=chords.length?'Chord sheet':'Note sheet'
-    text('sheetToggle',title)
+    updateSheetButton()
     text('sheetTitle',title)
     el('prevChord').hidden=el('nextChord').hidden=!chords.length
-    el('sheetToggle').hidden=!sheetReady
     if(!sheetReady&&!el('sheetPanel').hidden){setSheet(false);draw();return}
     const sheet=!el('sheetPanel').hidden
     el('beatsToggle').hidden=!music.bpm
@@ -271,6 +283,7 @@ function bindAnalysis(){
   function setSheet(open:boolean){
     el('sheetToggle').setAttribute('aria-pressed',String(open))
     el('sheetPanel').hidden=!open
+    el('liveHarmony').hidden=open
     el('desk').hidden=open
     if(!open){
       el('sheetBars').replaceChildren()
@@ -289,7 +302,9 @@ function bindAnalysis(){
   el('prevChord').onclick=()=>jump(-1)
   el('nextChord').onclick=()=>jump(1)
   el('sheetToggle').onclick=()=>{
-    setSheet(el('sheetPanel').hidden)
+    const opening=el('sheetPanel').hidden
+    if(opening)source.value=updateSheetButton()
+    setSheet(opening)
     document.querySelector('main')!.scrollTop=0
     draw()
   }

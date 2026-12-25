@@ -5,7 +5,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 
 const code=stripTypeScriptTypes(readFileSync(new URL('../analysis.ts',import.meta.url),'utf8'))
-const {measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks})')
+const {measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks,sheetTarget}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks,sheetTarget})')
 
 test('notes stay ordered within beats, including sustains, rests and exact boundaries',()=>{
   const notes=[[0,.2,'E4'],[.25,1,'G4'],[1,1.25,'G4'],[2,3,'A4']]
@@ -108,4 +108,13 @@ test('very short notes stay before the boundary and chords light together',()=>{
   const events=notes.map(([start],i)=>({start,end:ends[i],button:i}))
   assert.equal(playingAttacks(events,.7).length,2)
   assert.equal(playingAttacks(events,.91).length,0)
+})
+
+test('sheet opens the selected playable analysis or keeps the current source',()=>{
+  const map={mix:{result:{chords:[[0,2,'Em']]}},guitar:{result:{notes:[[0,1,'E3']]}},beat:{result:{bpm:120,notes:[],chords:[]}}}
+  assert.equal(sheetTarget(map,'guitar','mix'),'guitar')
+  assert.equal(sheetTarget(map,'mix','guitar'),'mix')
+  assert.equal(sheetTarget(map,'beat','mix'),'mix')
+  assert.equal(sheetTarget(map,'missing','guitar'),'guitar')
+  assert.equal(sheetTarget(map,'guitar','beat'),'guitar')
 })

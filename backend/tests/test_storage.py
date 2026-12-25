@@ -26,6 +26,21 @@ class StorageTest(unittest.TestCase):
             stream.setparams((1, 2, 44100, 0, "NONE", ""))
             stream.writeframes(bytes(1024))
 
+    def test_trash_preserves_track_and_shared_asset(self):
+        other = self.lib.create("Second")
+        for key in (self.key, other):
+            self.lib.add(key, [self.audio])
+        original = self.lib.tracks(self.key)[0]
+        self.lib.set_deleted(self.key, True)
+        self.assertEqual([p["id"] for p in self.lib.projects()], [other])
+        self.assertEqual(self.lib.trash(), [dict(id=self.key, name="First")])
+        with self.assertRaises(ValueError):
+            self.lib.set_deleted(self.key, True)
+        self.assertTrue(self.lib.path(original["digest"]).exists())
+        self.lib.set_deleted(self.key, False)
+        self.assertFalse(self.lib.trash())
+        self.assertEqual(self.lib.tracks(self.key)[0], original)
+
     def test_reorder_preserves_identity_and_rejects_duplicates(self):
         self.lib.add(self.key, [self.audio, self.audio, self.audio])
         a, b, c = [r["id"] for r in self.lib.tracks(self.key)]

@@ -55,10 +55,27 @@ details[open]>summary:after{transform:rotate(45deg)}
 .projectName,h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #recentList button.current,#results button.current{color:var(--mint);background:#203530}
 #recentList small,#results small{display:block;padding:12px}
-#settings{border-top:1px solid var(--edge);padding:12px 13px}
-.preferences{padding:10px 12px;color:#d5dbe2;font-size:13px}
+#settings{flex:none;display:flex;align-items:center;gap:12px;background:none;border:none;border-top:1px solid var(--edge);padding:0 24px;height:54px}
+#settings:hover{background:#20262e}
+#preferences{width:425px}
+#preferences label{display:block;margin-top:20px}
+#prefError,#trashProject,#results .deleteProject{color:#ffac98}
+#projectTabs{margin:18px 0 12px}
+#projectTabs [aria-pressed=true]{background:#203932;color:var(--mint);border-color:#386557}
+#results .projectRow{display:flex;align-items:center;gap:6px}
+#results .projectRow>button:first-child{min-width:0}
+#results .projectAction{width:auto;height:31px;flex:none;font-size:13px}
+#results .projectRow>span{flex:1;min-width:0;padding:10px}
+#libraryNote{display:block;margin-top:12px}
+#trashName{overflow-wrap:anywhere;font-weight:600}
+#confirmTrash p{line-height:1.5}
+#sourceCard{position:sticky;top:0;z-index:2;padding:12px 15px;margin-top:15px;border:1px solid #35594f;background:#192d2a;border-radius:9px;overflow-wrap:anywhere}
+#sourceType{font-size:12px;color:#99dcc9;text-transform:uppercase;letter-spacing:1px}
+#sourceName{margin:5px 0;font-size:17px}
+#sourceParent:empty{display:none}
+.preferences{padding:0;color:#d5dbe2;font-size:13px}
 .preferences small{display:block;margin-top:8px;font-size:12px;line-height:1.5}
-#buffer{display:block;width:100%;margin:8px 0;padding:7px;color:#e3e6ec;background:#222830;border:1px solid #373f4c;border-radius:6px}
+#buffer,#idle{display:block;width:100%;margin:8px 0;padding:7px;color:#e3e6ec;background:#222830;border:1px solid #373f4c;border-radius:6px}
 main{flex:1;min-width:0;overflow:auto;padding:0 24px}
 header{border-bottom:1px solid #262b33}
 h1{font-size:19px;letter-spacing:-.3px;margin:0;font-weight:600}

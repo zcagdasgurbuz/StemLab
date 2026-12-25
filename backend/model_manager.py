@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from threading import Lock, Thread
+from threading import RLock, Thread, Timer, current_thread
 
 from model_registry import discover, DOWNLOADS, INTERSECT
 
@@ -44,7 +44,9 @@ class ModelManager:
     def __init__(self, root):
         self.local = root / "models"
         self.local.mkdir(exist_ok=True)
-        self.lock = Lock()
+        self.lock = RLock()
+        self._timer = None
+        self._minutes = 10
         self.worker = None
         self.state = {"status": "Unloaded"}
         self.choices = None
@@ -57,6 +59,26 @@ class ModelManager:
         except (OSError, ValueError, TypeError):
             self.extra = []
         self.checks = {}
+
+    def set_idle(self, minutes):
+        with self.lock:
+            self._minutes = minutes
+            self._arm_idle()
+
+    def _arm_idle(self):
+        # All transitions run under the same lock as submit and stop.
+        if self._timer:
+            self._timer.cancel()
+            self._timer = None
+        if self._minutes and self.state["status"] == "Loaded":
+            self._timer = Timer(60 * self._minutes, self._expire)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _expire(self):
+        with self.lock:
+            if self._timer is current_thread() and self.state["status"] == "Loaded":
+                self.stop()
 
     def folder(self, path=None, remove=None):
         with self.lock:
@@ -121,6 +143,7 @@ class ModelManager:
                         error = result["error"]
                     elif result.get("ready"):
                         self.state["status"] = "Loaded"
+                        self._arm_idle()
                     elif "done" in result:
                         self.state.update(result)
                     elif "frames" in result:
@@ -133,6 +156,7 @@ class ModelManager:
             if self.worker is worker:
                 self.worker = None
                 self.state = dict(status="Error", error=error or f"Model worker exited ({code})")
+                self._arm_idle()
 
     def submit(self, source, destination, names):
         with self.lock:
@@ -144,6 +168,7 @@ class ModelManager:
             self.worker.stdin.write(json.dumps(job)+"\n")
             self.worker.stdin.flush()
             self.state.update(status="Separating", done=0, total=0)
+            self._arm_idle()
             return dict(model=self.item["id"], device=self.state["device"],
                         sha256=self.item["record"]["artifacts"]["sha256"]["onnx"],
                         chunk=self.item["record"]["runtime"]["chunk_size_samples"],
@@ -153,6 +178,7 @@ class ModelManager:
         with self.lock:
             if self.state["status"] == "Complete":
                 self.state = dict(status="Loaded", key=self.state["key"], device=self.state["device"])
+                self._arm_idle()
 
     def status(self):
         with self.lock:
@@ -171,3 +197,4 @@ class ModelManager:
                     worker.wait(timeout=5)
             self.worker = None
             self.state = dict(status="Unloaded")
+            self._arm_idle()

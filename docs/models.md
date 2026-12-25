@@ -1,6 +1,6 @@
 # Local separation models
 
-Open Models in the sidebar. Choose a model and device, then Load model. Only one model is held at a time. Cancel interrupts startup. Unload exits the worker and releases its ONNX session. Closing the panel leaves it loaded until you unload it or exit StemLab.
+Open Models in the sidebar. Choose a model and device, then Load model. Only one model is held at a time. Cancel interrupts startup. Unload exits the worker and releases its ONNX session. Settings → Unload idle model after controls how long the worker stays loaded. The default is 10 minutes. Never disables automatic unloading. The timer starts after loading, after saving a split or when changing this preference while loaded. It stops during separation. Playback and browsing model options do not reset it.
 
 Loaded means session initialization completed. The first inference can allocate additional device memory and take longer. The monitor uses nvidia-smi and shows total usage on the first NVIDIA card, including other applications. It cannot attribute memory to a single job.
 

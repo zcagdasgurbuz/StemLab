@@ -88,6 +88,18 @@ class Library:
         return [dict(r) for r in self.db.execute(
             "SELECT id,name FROM projects WHERE archived_at IS NULL ORDER BY updated_at DESC")]
 
+    def trash(self):
+        return [dict(r) for r in self.db.execute(
+            "SELECT id,name FROM projects WHERE archived_at IS NOT NULL ORDER BY archived_at DESC")]
+
+    def set_deleted(self, key, deleted):
+        with self.db:
+            changed = self.db.execute("""UPDATE projects SET archived_at=?
+                WHERE id=? AND (archived_at IS NULL)=?""",
+                (time_ns() if deleted else None, key, deleted))
+            if not changed.rowcount:
+                raise ValueError("Project unavailable.")
+
     def create(self, name):
         name = name.strip()
         if not 1 <= len(name) <= 100:
@@ -97,7 +109,7 @@ class Library:
             with self.db:
                 self.db.execute("INSERT INTO projects VALUES (?,?,?,NULL)", (key, name, time_ns()))
         except sqlite3.IntegrityError as exc:
-            raise ValueError("That project name is already in use.") from exc
+            raise ValueError("That project name is already in use. Check Open project and Trash.") from exc
         return key
 
     def touch(self, key):
@@ -107,9 +119,14 @@ class Library:
 
     def tracks(self, key):
         return list(self.db.execute(
-            """SELECT t.*, EXISTS(SELECT 1 FROM operation_tracks o
+            """SELECT t.*, parent.name AS parent_name, EXISTS(SELECT 1 FROM operation_tracks o
                 WHERE o.track_id=t.id AND o.direction='in') AS is_source
-                FROM tracks t WHERE project_id=? AND removed_at IS NULL ORDER BY position""", (key,)))
+                FROM tracks t
+                LEFT JOIN operation_tracks result ON result.track_id=t.id AND result.direction='out'
+                LEFT JOIN operation_tracks input ON input.operation_id=result.operation_id
+                    AND input.direction='in' AND input.ordinal=0
+                LEFT JOIN tracks parent ON parent.id=input.track_id
+                WHERE t.project_id=? AND t.removed_at IS NULL ORDER BY t.position""", (key,)))
 
     def reorder(self, key, ids):
         rows = self.tracks(key)

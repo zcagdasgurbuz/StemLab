@@ -1,5 +1,7 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
-type Session = { project:string|null, projects:{id:string,name:string}[], buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,source?:boolean,peaks:number[]}[] }
+type Project = {id:string,name:string,legacy?:boolean}
+type Lists = {projects:Project[],trash:Project[]}
+type Session = Lists & { project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,parent?:string|null,source?:boolean,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false
 let selectSource:(i:number)=>void
@@ -16,7 +18,8 @@ interface Bridge {
   model_status():Promise<ModelState>
   model_memory():Promise<{name:string,used:number,total:number}|null>
   startup(): Promise<Session>
-  project(action:string,value:string): Promise<Session>
+  project(action:string,value:string): Promise<Session|Lists>
+  set_idle(minutes:number):Promise<void>
   save(key:string, ids:string[], settings:Setting[]): Promise<void>
   finish_close(): Promise<void>
   choose(): Promise<Session|null>
@@ -122,7 +125,8 @@ function refresh(send=true){
   }
 }
 let previousSize='1024'
-function projectList(target:string, projects:Session['projects']){
+let inTrash=false
+function projectList(target:string, projects:Project[]){
   const container=el(target)
   container.replaceChildren()
   if(!projects.length && target!=='quick'){
@@ -145,7 +149,31 @@ function projectList(target:string, projects:Session['projects']){
       ;(el('library') as HTMLDialogElement).close()
       if(project.id!==session.project)openSession('open',project.id)
     }
-    container.append(button)
+    if(target!=='results'||project.legacy){
+      container.append(button)
+      continue
+    }
+    const row=document.createElement('div')
+    row.className='projectRow'
+    const action=document.createElement('button')
+    action.className='projectAction'
+    if(inTrash){
+      action.textContent='Restore'
+      action.onclick=()=>openSession('restore',project.id)
+      row.append(name,action)
+    }else{
+      action.classList.add('deleteProject')
+      action.textContent='Delete'
+      action.setAttribute('aria-label','Delete '+project.name)
+      action.onclick=()=>{
+        const dialog=el('confirmTrash') as HTMLDialogElement
+        text('trashName',project.name)
+        el('trashProject').onclick=()=>{dialog.close();openSession('trash',project.id)}
+        dialog.showModal()
+      }
+      row.append(button,action)
+    }
+    container.append(row)
   }
 }
 function navigation(data:Session){
@@ -156,9 +184,10 @@ function navigation(data:Session){
   text('title',data.projects.find(p=>p.id===data.project)?.name||'Projects')
   text('welcomeTitle',data.projects.length?'Open a project':'Create your first project')
   text('intro',data.projects.length?'Continue a recent mix or start a new one.':'Bring your stems together on one timeline.')
-  el('pick').hidden=!data.projects.length
+  el('pick').hidden=!data.projects.length&&!data.trash.length
   projectList('recentList',data.projects.slice(0,8))
   projectList('quick',data.project?[]:data.projects.slice(0,4))
+  ;(el('idle') as HTMLSelectElement).value=String(data.idle)
   previousSize=String(data.buffer)
   ;(el('buffer') as HTMLSelectElement).value=previousSize
   document.querySelector('main')!.scrollTop=0
@@ -316,7 +345,9 @@ async function flush(){
 }
 async function openSession(action:string,value=''){
   if(busy)return
-  if(separating)return error('Finish or cancel separation first.')
+  const managing=action==='trash'||action==='restore'
+  if(separating)return text(managing?'libraryNote':'message','Finish or cancel separation first.')
+  if(managing)el('library').inert=true
   busy=true
   el('sidebar').inert=true
   document.querySelector('header')!.inert=true
@@ -327,10 +358,22 @@ async function openSession(action:string,value=''){
     await flush()
     text('message','Opening…')
     const data=await (action==='startup'?api.startup():action==='add'?api.choose():api.project(action,value))
-    if(data)load(data)
+    if(data&&'project' in data)load(data)
+    else if(data){
+      session={...session,...data}
+      navigation(session)
+    }
+    if(managing){
+      el('search').dispatchEvent(new Event('input'))
+      text('libraryNote',action==='trash'?'Moved to Trash.':'Restored to Projects.')
+    }
     savedStatus()
-  }catch(e){error(e)}
+  }catch(e){
+    if(managing)text('libraryNote',String(e))
+    else error(e)
+  }
   finally{
+    el('library').inert=false
     el('sidebar').inert=false
     document.querySelector('header')!.inert=false
     el('desk').inert=false
@@ -371,6 +414,24 @@ window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
   bindModels()
   const buffer=el('buffer') as HTMLSelectElement
+  const prefs=el('preferences') as HTMLDialogElement
+  const idle=el('idle') as HTMLSelectElement
+  el('settings').onclick=()=>{text('prefError','');prefs.showModal()}
+  el('doneSettings').onclick=()=>prefs.close()
+  idle.onchange=()=>{
+    const minutes=Number(idle.value)
+    idle.disabled=true
+    command(async()=>{
+      try{
+        await api.set_idle(minutes)
+        session.idle=minutes
+        text('prefError','')
+      }catch(e){
+        idle.value=String(session.idle)
+        text('prefError',String(e))
+      }finally{idle.disabled=false}
+    })
+  }
   buffer.onchange=()=>{
     const selected=buffer.value
     buffer.blur()
@@ -378,9 +439,10 @@ window.addEventListener('pywebviewready',()=>{
       try{
         await api.set_buffer(Number(selected))
         previousSize=selected
+        session.buffer=Number(selected)
         text('latency','')
         text('drops','')
-      }catch(e){buffer.value=previousSize;throw e}
+      }catch(e){buffer.value=previousSize;text('prefError',String(e))}
     })
   }
   const dialog=el('create') as HTMLDialogElement
@@ -403,11 +465,25 @@ window.addEventListener('pywebviewready',()=>{
   el('pick').onclick=()=>el('browse').click()
   function filter(){
     const term=search.value.trim().toLowerCase()
-    projectList('results',session.projects.filter(p=>p.name.toLowerCase().includes(term)))
+    const list=inTrash?session.trash:session.projects
+    projectList('results',list.filter(p=>p.name.toLowerCase().includes(term)))
+    text('libraryNote',inTrash?'Trashed projects keep their audio and project names.':
+      list.some(p=>p.legacy)?'Open older sessions once to enable deletion.':'')
   }
-  el('browse').onclick=()=>{search.value='';filter();library.showModal();search.focus()}
+  function switchList(trash:boolean){
+    inTrash=trash
+    el('activeProjects').setAttribute('aria-pressed',String(!trash))
+    el('deletedProjects').setAttribute('aria-pressed',String(trash))
+    search.value=''
+    filter()
+    search.focus()
+  }
+  el('keepProject').onclick=()=>(el('confirmTrash') as HTMLDialogElement).close()
+  el('activeProjects').onclick=()=>switchList(false)
+  el('deletedProjects').onclick=()=>switchList(true)
+  el('browse').onclick=()=>{library.showModal();switchList(false)}
   search.oninput=filter
-  search.onkeydown=e=>{if(e.key==='Enter')el('results').querySelector('button')?.click()}
+  search.onkeydown=e=>{if(!inTrash&&e.key==='Enter')el('results').querySelector('button')?.click()}
   el('dismiss').onclick=()=>library.close()
   el('open').onclick=()=>openSession('add')
   el('retry').onclick=()=>command(flush)
@@ -429,7 +505,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if((el("modelPanel") as HTMLDialogElement).open||dialog.open||library.open||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
+    if(document.querySelector("dialog[open]")||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
     if((e.target as HTMLElement).closest('#trackMenu,#separate'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]

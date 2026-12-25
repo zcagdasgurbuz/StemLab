@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model_registry import discover, DOWNLOADS
@@ -21,6 +22,33 @@ class RegistryTest(unittest.TestCase):
             runtime=dict(engine="onnxruntime", kind="waveform", input_name="audio",
                          output_name="stems", sample_rate_hz=44100, channels=2,
                          chunk_size_samples=131072, stems=["bass", dict(name="piano")]))
+
+    def test_idle_timeout_waits_for_completion_and_ignores_stale_timer(self):
+        manager = ModelManager(self.local)
+        manager.worker = Mock()
+        manager.item = dict(id="model", stems=["bass"], record=self.model)
+        manager.state = dict(status="Loaded", key="model", device="cpu")
+        self.addCleanup(manager.stop)
+        manager.set_idle(0)
+        self.assertIsNone(manager._timer)
+        manager.set_idle(5)
+        previous = manager._timer
+        self.assertEqual(previous.interval, 300)
+        manager.submit("source", "output", ["bass"])
+        self.assertIsNone(manager._timer)
+        manager.set_idle(1)
+        self.assertIsNone(manager._timer)
+        manager.state["status"] = "Complete"
+        manager.reset_job()
+        with patch("model_manager.current_thread", return_value=previous):
+            manager._expire()
+        self.assertEqual(manager.status()["status"], "Loaded")
+        timer = manager._timer
+        self.assertEqual(timer.interval, 60)
+        with patch("model_manager.current_thread", return_value=timer):
+            manager._expire()
+        self.assertEqual(manager.status()["status"], "Unloaded")
+        self.assertIsNone(manager.worker)
 
     def test_local_model_without_intersect(self):
         (self.local/"example.json").write_text(json.dumps(self.model))

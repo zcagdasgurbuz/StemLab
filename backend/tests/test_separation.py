@@ -87,5 +87,6 @@ class SeparationTest(unittest.TestCase):
             parent = child
         with self.assertRaises(FileNotFoundError):
             lib.save_split(key, parent, self.folder, dict(meta, stems=["left", "right"]))
+        self.assertEqual([r["parent_name"] for r in lib.tracks(key)], [None, "input", "Left"])
         self.assertEqual([r["is_source"] for r in lib.tracks(key)], [1, 1, 0])
         self.assertEqual([r["mute"] for r in lib.tracks(key)], [1, 1, 0])

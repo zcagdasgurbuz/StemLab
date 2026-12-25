@@ -16,6 +16,9 @@ from storage import Library
 from model_manager import ModelManager, gpu_memory
 
 
+IDLE_OPTIONS = (0, 1, 5, 10, 15, 30, 60)
+
+
 class Bridge:
     def __init__(self, library):
         self._library = library
@@ -37,15 +40,28 @@ class Bridge:
         self._frames = prefs.get("buffer")
         if self._frames not in BUFFER_SIZES:
             self._frames = DEFAULT_BUFFER
+        self._minutes = prefs.get("idle_minutes")
+        if type(self._minutes) is not int or self._minutes not in IDLE_OPTIONS:
+            self._minutes = 10
+        self._models.set_idle(self._minutes)
         self._commands = Lock()
         self._window = None
 
-    def _preferences(self, closed, frames):
-        if (closed, frames) != (self._closed, self._frames):
+    def set_idle(self, minutes):
+        if type(minutes) is not int or minutes not in IDLE_OPTIONS:
+            raise ValueError("Invalid idle timeout.")
+        with self._commands:
+            self._preferences(self._closed, self._frames, minutes)
+            self._models.set_idle(minutes)
+
+    def _preferences(self, closed, frames, minutes=None):
+        if minutes is None:
+            minutes = self._minutes
+        if (closed, frames, minutes) != (self._closed, self._frames, self._minutes):
             tmp = self._prefs.with_suffix(".tmp")
-            tmp.write_text(json.dumps(dict(closed=closed, buffer=frames)), encoding="utf8")
+            tmp.write_text(json.dumps(dict(closed=closed, buffer=frames, idle_minutes=minutes)), encoding="utf8")
             tmp.replace(self._prefs)
-            self._closed, self._frames = closed, frames
+            self._closed, self._frames, self._minutes = closed, frames, minutes
 
     def _sessions(self):
         # Only expose local, previously saved sessions. Copy media on first open.
@@ -62,6 +78,12 @@ class Bridge:
             except (OSError, ValueError, KeyError, TypeError):
                 continue
         return result
+
+    def _lists(self):
+        projects = self._library.projects()
+        projects.extend(dict(id=k, name=self._library.session_name(path), legacy=True)
+                        for k, path in self._sessions().items())
+        return dict(projects=projects, trash=self._library.trash())
 
     def _load(self, key):
         lib = self._library
@@ -91,11 +113,9 @@ class Bridge:
             self._mixer = Mixer()
         self._mixer.load(tracks, settings)
         self._key, self._ids = key, [r["id"] for r in rows]
-        projects = lib.projects()
-        projects.extend(dict(id=k, name=lib.session_name(path)) for k,path in self._sessions().items())
-        return dict(project=key, projects=projects, buffer=self._frames, offline=offline,
+        return dict(project=key, **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
                     length=self._mixer.length, rate=RATE, settings=settings,
-                    tracks=[dict(id=k, name=t.name, source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
+                    tracks=[dict(id=k, name=t.name, parent=r["parent_name"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
                             for k,t,r in zip(self._ids, tracks, rows)])
 
     def startup(self):
@@ -106,6 +126,11 @@ class Bridge:
     def project(self, action, value):
         with self._commands:
             self._idle()
+            if action in ("trash", "restore"):
+                self._library.set_deleted(value, action == "trash")
+                if value == self._key:
+                    return self._load(None)
+                return self._lists()
             if action == "new":
                 return self._load(self._library.create(value))
             if action == "close":
@@ -237,7 +262,7 @@ class Bridge:
                 self._ids.extend(ids)
                 settings = self._mixer.replace_source(self._ids.index(parent), tracks)
                 return dict(settings=settings, tracks=[
-                    dict(id=k, name=t.name, frames=length, peaks=t.peaks)
+                    dict(id=k, name=t.name, parent=self._mixer.tracks[self._ids.index(parent)].name, frames=length, peaks=t.peaks)
                     for k, t in zip(ids, tracks)])
             finally:
                 self._models.reset_job()

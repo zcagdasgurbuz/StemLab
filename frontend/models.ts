@@ -116,7 +116,7 @@ function bindModels(){
   }
   function schedule(){
     clearTimeout(timer)
-    if(dialog.open||loading)timer=window.setTimeout(pollModel,750)
+    if(!separating&&(dialog.open||loading||ready))timer=window.setTimeout(pollModel,dialog.open||loading?750:3000)
   }
   async function pollModel(){
     if(updating)return
@@ -229,8 +229,13 @@ function bindModels(){
     if(busy||updating)return
     source=i
     rendered=''
-    el('sourceName').hidden=i<0
-    text('sourceName',i<0?'':'Separate '+session.tracks[i].name)
+    el('sourceCard').hidden=i<0
+    if(i>=0){
+      const track=session.tracks[i]
+      text('sourceType','Separating · Track '+(i+1)+' · '+(track.parent?'Stem':'Source'))
+      text('sourceName',track.name)
+      text('sourceParent',track.parent?'Separated from '+track.parent:'')
+    }
     el('splitBox').hidden=true
     view('libraryView')
     dialog.showModal()

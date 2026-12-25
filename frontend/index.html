@@ -12,8 +12,10 @@
   <button id="models"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Models<span id="loadedDot" hidden></span></button>
   <details open id="recents"><summary>Recent projects</summary><div id="recentList"></div></details>
  </nav>
- <details id="settings">
-  <summary><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Settings</summary>
+ <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Settings</button>
+</aside>
+<dialog id="preferences">
+  <div class="line"><strong>Settings</strong><span class="space"></span><button id="doneSettings">Done</button></div>
   <div class="preferences">
    <label for="buffer">Audio buffer</label>
   <select id="buffer" aria-label="Output buffer in frames">
@@ -24,18 +26,30 @@
 
    <small id="hint">Larger buffers can reduce pops.</small>
    <small id="latency"></small>
+   <label for="idle">Unload idle model after</label>
+   <select id="idle">
+     <option value="1">1 minute</option><option value="5">5 minutes</option>
+     <option value="10">10 minutes</option><option value="15">15 minutes</option>
+     <option value="30">30 minutes</option><option value="60">1 hour</option>
+     <option value="0">Never</option>
+   </select>
+   <small>Releases CPU or GPU memory after loading or finishing a split. Active jobs always finish first.</small>
+   <small id="prefError" role="alert"></small>
   </div>
- </details>
-</aside>
+</dialog>
 <dialog id="modelPanel">
   <div class="line"><strong>Separation models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">×</button></div>
+  <div id="sourceCard" hidden>
+    <small id="sourceType"></small>
+    <b id="sourceName"></b>
+    <small id="sourceParent"></small>
+  </div>
   <div id="modelTabs" class="line">
     <button data-view="libraryView" aria-pressed="true">Models</button>
     <button data-view="foldersView">Folders</button>
     <button data-view="setupView">Setup</button>
   </div>
   <div id="libraryView">
-  <b id="sourceName" hidden></b>
   <label for="modelKey">Model</label>
   <input id="findModel" type="search" placeholder="Find a model by name or instrument" aria-label="Search installed models">
   <select id="modelKey"></select>
@@ -88,8 +102,16 @@
 </dialog>
 <dialog id="library">
  <div class="line"><strong>Open project</strong><span class="space"></span><button aria-label="Dismiss" id="dismiss">×</button></div>
+ <div id="projectTabs" class="line"><button id="activeProjects" aria-pressed="true">Projects</button><button id="deletedProjects" aria-pressed="false">Trash</button></div>
  <input type="search" id="search" placeholder="Find a project" aria-label="Find a project">
  <div id="results"></div>
+ <small id="libraryNote" role="status"></small>
+</dialog>
+<dialog id="confirmTrash">
+ <strong>Move project to Trash?</strong>
+ <p id="trashName"></p>
+ <p>You can restore the project and its tracks from Open project → Trash. Audio files stay in your library.</p>
+ <div class="line"><span class="space"></span><button id="keepProject" autofocus>Cancel</button><button id="trashProject">Move to Trash</button></div>
 </dialog>
 <dialog id="create">
  <form id="nameForm">

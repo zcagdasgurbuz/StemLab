@@ -1,10 +1,11 @@
-"""MuScriptor inference stays in the cancellable analysis worker."""
+"""Note transcription stays in the cancellable analysis worker."""
 import json
 import os
 from pathlib import Path
 import sys
 
 import analysis_models as models
+import specialists
 
 PACKAGES = models.CACHE / "muscriptor-packages"
 VARIANTS = {
@@ -14,6 +15,15 @@ VARIANTS = {
                1228144472, (1024, 16, 24, 1395)),
 }
 ENGINES = {size: f"muscriptor-0.4.0-{size}-{spec[0][:12]}-v1" for size, spec in VARIANTS.items()}
+ENGINES.update({key: spec["engine"] for key, spec in specialists.REGISTRY.items()})
+
+
+def validate_engine(key, instrument):
+    if key not in ENGINES:
+        raise ValueError("Unknown note transcription model.")
+    spec = specialists.REGISTRY.get(key)
+    if spec and spec["instrument"] != instrument:
+        raise ValueError(f"{spec['label']} requires {spec['instrument']}.")
 
 
 def variant(engine):
@@ -43,6 +53,8 @@ def folder(size):
 
 
 def problem(size):
+    if size in specialists.REGISTRY:
+        return specialists.problem(size)
     if not models.PYTHON.is_file() or not (PACKAGES / ".ready").is_file():
         return "Run Setup-MuScriptor.ps1 in the StemLab folder."
     path = folder(size)
@@ -62,7 +74,9 @@ def problem(size):
 
 
 def status():
-    return dict(problems={size: problem(size) for size in VARIANTS}, instruments=INSTRUMENTS)
+    return dict(problems={key: problem(key) for key in ENGINES}, instruments=INSTRUMENTS,
+                specialists={key: dict(label=spec["label"], instrument=spec["instrument"])
+                             for key, spec in specialists.REGISTRY.items()})
 
 
 def collect(events, duration):
@@ -83,8 +97,11 @@ def collect(events, duration):
 
 
 def run(samples, rate, instrument, size):
+    validate_engine(size, instrument)
     if issue := problem(size):
         raise ValueError(issue)
+    if size in specialists.REGISTRY:
+        return specialists.run(samples, rate, size)
     weights = folder(size) / "model.safetensors"
     try:
         models.verify(weights, VARIANTS[size][0])

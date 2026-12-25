@@ -97,6 +97,15 @@ The installer verifies pinned downloads of [Beat This!](https://github.com/CPJKU
 
 Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and choose **Use this track as project timing** with **Key, chords & tuning**. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. The note engine is selected separately. Manual tuning affects the built-in pitch detector only for note transcription. ChordNet and MuScriptor use their trained pitch representations.
 
+### Optional vocal and drum transcription
+
+After setting up the separator environment, run `.\Setup-Specialists.ps1` from the project folder. Setup downloads checksum-pinned code and weights under `Cache\specialists`. It shares the separator's PyTorch installation and installs inference dependencies into a separate directory. Once installed, transcription runs offline on CUDA when available, otherwise CPU.
+
+Select an isolated track, open **Analyze**, enable **Notes**, and choose the engine in **Note transcription**. The specialist sets its own instrument. **Follow project** keeps the existing beat grid. Completed reports remember the engine, and each engine has a separate cache entry. Reanalysis replaces the displayed report only on success. MuScriptor Large remains the default when installed.
+
+- **SOME + RMVPE** targets one singing voice. [SOME](https://github.com/openvpi/SOME) supplies note boundaries, rests and pitch estimates. StemLab checks pitch against the median voiced frequency from [RMVPE](https://github.com/yxlllc/RMVPE) and keeps SOME's estimate for sparse or conflicting evidence. The model is tuned to A4 = 440 Hz. Long uninterrupted passages are split at 20 seconds to limit memory, so boundaries may split a held note. The [SOME model release](https://github.com/openvpi/SOME/releases/tag/v1.0.0-baseline) uses CC BY-NC-SA 4.0.
+- **ADTOF** uses the [PyTorch port](https://github.com/xavriley/ADTOF-pytorch) for kick, snare, tom, hi-hat and cymbal onsets. The sheet uses a 100 ms display window for each hit. The five groups do not distinguish individual tom sizes, open/closed hats or cymbal types. Simultaneous hits can share one position.
+
 ### Optional polyphonic transcription
 
 1. Set up the separator Python environment first. Run `.\Setup-MuScriptor.ps1` from the StemLab folder in PowerShell. It installs the MuScriptor 0.4.0 inference packages under `Cache\muscriptor-packages` and reuses the separator's PyTorch installation.

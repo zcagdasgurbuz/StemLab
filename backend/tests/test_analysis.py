@@ -12,6 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import analysis
 import transcription
+import specialists
 from neural_analysis import beat_map, chord_key, segments
 from music_features import RATE, analyze, fit_tempo, classify
 from storage import Library
@@ -30,6 +31,23 @@ class FeatureTests(unittest.TestCase):
             [.01, 2., "E2", "acoustic_guitar", 40],
             [.125, .41, "G4", "violin", 67],
             [.7, .71, "C2", "drums", 36]])
+
+    def test_specialists_require_their_own_instrument(self):
+        for key, instrument in (("some", "voice"), ("adtof", "drums")):
+            transcription.validate_engine(key, instrument)
+            self.assertEqual(transcription.variant(transcription.ENGINES[key]), key)
+            with self.assertRaises(ValueError):
+                analysis.run(None, "", "", ["notes"], {}, False, instrument="auto", variant=key)
+        with patch.object(specialists, "PACKAGES", Path("missing-package-directory")):
+            status = transcription.status()
+            self.assertIn("Setup-Specialists", status["problems"]["some"])
+            self.assertEqual(status["specialists"]["adtof"]["instrument"], "drums")
+
+    def test_voice_refinement_discards_silence_and_octave_conflicts(self):
+        self.assertEqual(specialists.refine_pitch(68., np.array([440., 0., 442., 438.])), 69)
+        self.assertEqual(specialists.refine_pitch(68., np.array([440., 0., 0., 0.])), 68)
+        self.assertEqual(specialists.refine_pitch(57., np.full(10, 440.)), 57)
+        self.assertEqual(specialists.refine_pitch(61., np.zeros(0)), 61)
 
     def test_variant_validation(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -152,6 +170,13 @@ class AnalysisPersistence(unittest.TestCase):
                     self.assertFalse(medium["cached"])
                     self.assertEqual(medium["data"][first]["variant"], "medium")
                     self.assertEqual(worker.call_count, 3)
+                    for key_name, inst in (("some", "voice"), ("adtof", "drums")):
+                        for cached in (False, True):
+                            report = analysis.run(bridge, key, first, ["notes"], {}, False,
+                                                  instrument=inst, variant=key_name)
+                            self.assertEqual(report["cached"], cached)
+                            self.assertEqual(report["data"][first]["variant"], key_name)
+                    self.assertEqual(worker.call_count, 5)
                 lib.set_deleted(key, True)
                 purge_trash(lib, key, trash_plan(lib, key)[0])
                 for table in ("track_analysis", "analysis_cache"):

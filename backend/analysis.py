@@ -89,8 +89,7 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
     if instrument is not None:
         if instrument not in transcription.INSTRUMENTS or "notes" not in tasks:
             raise ValueError("Choose a supported transcription instrument and enable notes.")
-        if variant not in transcription.VARIANTS:
-            raise ValueError("Unknown MuScriptor model size.")
+        transcription.validate_engine(variant, instrument)
         params.update(transcriber=transcription.ENGINES[variant], instrument=instrument)
         python = str(analysis_models.PYTHON)
     config = json.dumps(params)

@@ -18,6 +18,15 @@ test('notes stay ordered within beats, including sustains, rests and exact bound
   ])
 })
 
+test('a sustained bass survives several shorter overlapping notes',()=>{
+  const notes=[[0,3,'E2'],[.1,.25,'A3'],[.2,.45,'D4'],[2,2.5,'B4']]
+  const slots=notesByBeat(notes,[2,2.5],3)
+  assert.deepEqual(JSON.parse(JSON.stringify(slots)),[
+    [{index:0,held:true},{index:3,held:false}],
+    [{index:0,held:true}]
+  ])
+})
+
 test('a note can carry across a bar into irregular detected beats',()=>{
   const slots=notesByBeat([[1.9,2.53,'C4'],[2.53,2.6,'D4']],[2,2.51,3.04],3.5)
   assert.deepEqual(JSON.parse(JSON.stringify(slots)),[

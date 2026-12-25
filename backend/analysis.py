@@ -8,6 +8,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analysis_models
+import transcription
 
 VERSION = 1
 TASKS = {"tempo", "harmony", "notes"}
@@ -53,7 +54,7 @@ def view(db, key):
     for tid, config, overrides, reference, result, mode, imported in rows:
         params = json.loads(config)
         if params["version"] == VERSION:
-            data[tid] = dict(neural="engine" in params, tasks=params["tasks"],
+            data[tid] = dict(neural="engine" in params, tasks=params["tasks"], instrument=params.get("instrument"),
                              overrides=json.loads(overrides), reference=False,
                              independent=mode == "independent", result=json.loads(result))
             entry = data[tid]
@@ -73,7 +74,7 @@ def view(db, key):
     return data
 
 
-def run(bridge, key, track, tasks, overrides, reference, neural=False, force=False, independent=False):
+def run(bridge, key, track, tasks, overrides, reference, neural=False, force=False, independent=False, instrument=None):
     if reference and independent:
         raise ValueError("A project timing source cannot use independent timing.")
     validate(tasks, overrides)
@@ -84,6 +85,11 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
             raise ValueError("Install the analysis models or select the built-in engine.")
         params["engine"] = analysis_models.ENGINE
         python = str(analysis_models.PYTHON)
+    if instrument is not None:
+        if instrument not in transcription.INSTRUMENTS or "notes" not in tasks:
+            raise ValueError("Choose a supported transcription instrument and enable notes.")
+        params.update(transcriber=transcription.ENGINE, instrument=instrument)
+        python = str(analysis_models.PYTHON)
     config = json.dumps(params)
     lib = bridge._library
     with bridge._commands:
@@ -93,6 +99,8 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
         cached = not force and lib.db.execute(
             "SELECT 1 FROM analysis_cache WHERE digest=? AND config=?", (digest, config)).fetchone()
         if not cached:
+            if instrument and (problem := transcription.status()["problem"]):
+                raise ValueError(problem)
             worker = bridge._analysis_worker = subprocess.Popen(
                 [python, "-X", "utf8", str(Path(__file__).resolve()), str(lib.path(digest)), config],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8",
@@ -126,13 +134,22 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
 
 
 if __name__ == "__main__":
-    from mixer import Track
+    from contextlib import redirect_stdout
+    from mixer import Track, RATE
     from music_features import analyze
     settings = json.loads(sys.argv[2])
     samples = Track.read(sys.argv[1]).samples
-    if "engine" in settings:
-        import neural_analysis
-        result = neural_analysis.run(samples, settings)
-    else:
-        result = analyze(samples, settings["tasks"], settings["tuning"])
+    with redirect_stdout(sys.stderr):
+        instrument = settings.get("instrument")
+        if instrument:
+            settings["tasks"].remove("notes")
+        if "engine" in settings:
+            import neural_analysis
+            result = neural_analysis.run(samples, settings)
+        elif settings["tasks"]:
+            result = analyze(samples, settings["tasks"], settings["tuning"])
+        else:
+            result = {}
+        if instrument:
+            result.update(transcription.run(samples, RATE, instrument))
     print(json.dumps(result, allow_nan=False))

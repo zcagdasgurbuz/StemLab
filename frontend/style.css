@@ -237,7 +237,7 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #musicBar{position:sticky;top:78px;background:#0e1014;z-index:3;flex-wrap:wrap;gap:7px;padding:4px 0 12px;color:#a9b6c7;font-size:13px}
 #musicBar button{height:29px;padding:0 10px;font-size:12px}
 #analyze,#musicBar button[aria-pressed=true]{color:var(--mint);background:#192e2b;border-color:#2f5449}
-#musicSource,#analysisFields select,#musicFields input{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
+#sheetInstrument,#musicSource,#analysisFields select,#musicFields input{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
 #musicSource{max-width:160px;font:13px 'Segoe UI';padding:4px}
 #liveHarmony{font-weight:600;color:var(--mint);min-width:146px}
 #liveHarmony:empty{display:none}
@@ -248,6 +248,8 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #analysisFields small,#analysisStatus{line-height:1.5}
 #analysisFields input{accent-color:var(--mint)}
 #analysisFields select,#musicFields input{display:block;width:100%;margin-top:6px;min-width:0;user-select:text}
+#instrumentField:not([hidden]){display:block;margin:10px 0 4px}
+#noteHint{overflow-wrap:anywhere}
 #analysisFields .line{gap:14px;flex-wrap:wrap}
 #musicFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 #estimates{margin:0;padding:10px;background:#182d2a;color:var(--mint);border-radius:6px;font-size:13px}

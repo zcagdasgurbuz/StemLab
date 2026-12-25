@@ -1,7 +1,12 @@
 type Overrides={bpm?:number,key?:string,tuning?:number,offset?:number,meter?:string}
-type TimedLabel=[number,number,string]
-type AnalysisMap=Record<string,{neural?:boolean,tasks:string[],overrides:Overrides,reference:boolean,independent?:boolean,
-  result:Overrides & {notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string}}>
+type TimedLabel=[number,number,string,string?,number?]
+const instrumentName=(id:string)=>id==='auto'?'Auto-detect':id.replaceAll('_',' ').replace(/^./,s=>s.toUpperCase())
+const drumNames:Record<number,string>={35:'Kick',36:'Kick',37:'Rim',38:'Snare',39:'Clap',40:'Snare',41:'Tom',42:'Hat',43:'Tom',44:'Pedal',45:'Tom',46:'Open hat',47:'Tom',48:'Tom',49:'Crash',50:'Tom',51:'Ride',52:'China',53:'Bell',55:'Splash',57:'Crash',59:'Ride'}
+function noteName(n:TimedLabel){
+  return n[3]==='drums'?drumNames[n[4]!]||'Hit '+n[4]:n[2]
+}
+type AnalysisMap=Record<string,{neural?:boolean,instrument?:string,tasks:string[],overrides:Overrides,reference:boolean,independent?:boolean,
+  result:Overrides & {notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string,noteDevice?:string}}>
 let updateMusicSelection=()=>{},drawMusic=()=>{},musicPosition=(_seconds:number)=>{}
 
 // Beat boundaries use source seconds. Keep performed chord times for seeking.
@@ -27,12 +32,17 @@ function trackMusic(map:AnalysisMap,id:string){
 }
 
 // Events use half-open intervals so an onset at a beat boundary appears once.
-function notesByBeat(notes:TimedLabel[],starts:number[],end:number){
+function latestEnds(notes:TimedLabel[]){
+  let latest=0
+  return notes.map(n=>latest=Math.max(latest,n[1]))
+}
+
+function notesByBeat(notes:TimedLabel[],starts:number[],end:number,ends=latestEnds(notes)){
   const slots=starts.map(()=>[] as {index:number,held:boolean}[])
   let lo=0,hi=notes.length
   while(lo<hi){
     const mid=(lo+hi)>>1
-    if(notes[mid][1]<=starts[0])lo=mid+1
+    if(ends[mid]<=starts[0])lo=mid+1
     else hi=mid
   }
   for(let i=lo;i<notes.length&&notes[i][0]<end;i++){
@@ -53,6 +63,18 @@ function bindAnalysis(){
   const fields=el('analysisFields') as HTMLFieldSetElement
   const input=(id:string)=>el(id) as HTMLInputElement
   const tasks={tempo:input('taskTempo'),harmony:input('taskHarmony'),notes:input('taskNotes')}
+  const noteEngine=el('noteEngine') as HTMLSelectElement
+  const instrument=el('noteInstrument') as HTMLSelectElement
+  const filter=el('sheetInstrument') as HTMLSelectElement
+  filter.onchange=draw
+  let noteProblem='Checking local installation…'
+  function noteControls(){
+    el('noteSettings').hidden=!tasks.notes.checked
+    const useModel=noteEngine.value==='muscriptor'
+    el('instrumentField').hidden=!useModel
+    text('noteHint',useModel?noteProblem||'Choose one instrument for an isolated stem. Use Auto-detect for a mix.':'Tracks one pitch at a time.')
+  }
+  noteEngine.onchange=tasks.notes.onchange=noteControls
   const key=el('manualKey') as HTMLSelectElement
   for(const mode of ['major','minor'])for(const root of 'C C# D D# E F F# G G# A A# B'.split(' ')){
     const name=root+' '+mode
@@ -106,7 +128,14 @@ function bindAnalysis(){
     const hasNotes=session.tracks.some(t=>map[t.id]?.result.notes?.length)
     source.hidden=!entry
     source.title=source.selectedOptions[0]?.text||''
-    const notes=music.notes||[]
+    const allNotes=music.notes||[]
+    const parts=Array.from(new Set(allNotes.map(n=>n[3]).filter((s):s is string=>!!s)))
+    const part=filter.dataset.source===source.value&&parts.includes(filter.value)?filter.value:''
+    filter.dataset.source=source.value
+    filter.replaceChildren(new Option('All instruments',''),...parts.map(p=>new Option(instrumentName(p),p)))
+    filter.value=part
+    filter.hidden=parts.length<2
+    const notes=part?allNotes.filter(n=>n[3]===part):allNotes
     const sheetReady=!!entry&&!!(chords.length||notes.length)
     const title=chords.length?'Chord sheet':'Note sheet'
     text('sheetToggle',title)
@@ -186,7 +215,7 @@ function bindAnalysis(){
       if(!notes?.length||!enabled('notes'))return
       canvas.onmousemove=e=>{
         const t=e.offsetX/px
-        canvas.title=[clock(t,true),at(notes,t)].filter(Boolean).join(' · ')
+        canvas.title=[clock(t,true),notes.filter(n=>n[0]<=t&&n[1]>t).map(noteName).join(' ')].filter(Boolean).join(' · ')
       }
       const ctx=canvas.getContext('2d')!
       ctx.save()
@@ -194,12 +223,13 @@ function bindAnalysis(){
       ctx.font='11px Consolas'
       const low=notes.reduce((a,n)=>Math.min(a,pitch(n[2])),Infinity)
       const high=notes.reduce((a,n)=>Math.max(a,pitch(n[2])),-Infinity)
-      for(const [start,end,name] of notes){
+      for(const n of notes){
+        const [start,end,name]=n
         const x=start*px,w=(end-start)*px
         ctx.fillStyle='#91f1ce'
         const y=5+18*(high-pitch(name))/Math.max(1,high-low)
         ctx.fillRect(x,y,Math.max(1,w-1),3)
-        if(w>name.length*7+2)ctx.fillText(name,x+1,y+14)
+        if(w>name.length*7+2)ctx.fillText(noteName(n),x+1,y+14)
       }
       ctx.restore()
     })
@@ -209,7 +239,7 @@ function bindAnalysis(){
   let cells:{start:number,end:number,cell:HTMLElement,starts:number[]}[]=[]
   let activeBeat:HTMLElement|null=null
   let currentEvent=-1
-  let activeNote:HTMLElement|null=null
+  let activeNotes:HTMLElement[]=[]
   function setSheet(open:boolean){
     el('sheetToggle').setAttribute('aria-pressed',String(open))
     el('sheetPanel').hidden=!open
@@ -217,7 +247,8 @@ function bindAnalysis(){
     if(!open){
       el('sheetBars').replaceChildren()
       cells=[]
-      activeNote=activeBeat=currentCell=null
+      activeNotes=[]
+      activeBeat=currentCell=null
     }
   }
   function seek(t:number){transport(null,Math.ceil(t*session.rate))}
@@ -242,13 +273,11 @@ function bindAnalysis(){
       activeBeat=beat
       activeBeat?.classList.add('playingBeat')
     }
-    const note=Array.from((beat||active)?.querySelectorAll<HTMLElement>('[data-note]')||[])
-      .find(n=>Number(n.dataset.start)<=t&&t<Number(n.dataset.end))||null
-    if(note!==activeNote){
-      activeNote?.classList.remove('playingNote')
-      activeNote=note
-      note?.classList.add('playingNote')
-    }
+    const playing=Array.from((beat||active)?.querySelectorAll<HTMLElement>('[data-note]')||[])
+      .filter(n=>Number(n.dataset.start)<=t&&t<Number(n.dataset.end))
+    for(const n of activeNotes)if(!playing.includes(n))n.classList.remove('playingNote')
+    for(const n of playing)if(!activeNotes.includes(n))n.classList.add('playingNote')
+    activeNotes=playing
     if(active!==currentCell){
       currentEvent=-2
       currentCell?.classList.remove('playingBar')
@@ -271,6 +300,7 @@ function bindAnalysis(){
     currentCell=null
     currentEvent=-1
     cells=[]
+    const ends=latestEnds(notes)
     const add=(start:number,end:number,label:string,numberedBar=false)=>{
       if(end<=start)return
       const cell=document.createElement('div')
@@ -322,19 +352,19 @@ function bindAnalysis(){
         else cell.append(button)
       })
       if(notes.length){
-        const groups=notesByBeat(notes,starts.length?starts:[start],end)
+        const groups=notesByBeat(notes,starts.length?starts:[start],end,ends)
         groups.forEach((group,j)=>{
           const row=document.createElement('div')
           row.className='beatNotes'
           for(const {index,held} of group){
-            const [a,b,name]=notes[index]
+            const [a,b,,part]=notes[index],name=noteName(notes[index])
             const button=document.createElement('button')
             button.dataset.note=String(index)
             button.dataset.start=String(a)
             button.dataset.end=String(b)
             button.textContent=held?'–'+name:name
             button.classList.toggle('heldNote',held)
-            button.title=(held?'Held from ':'Starts at ')+clock(a,true)+' · '+name
+            button.title=(part?instrumentName(part)+' · ':'')+(held?'Held from ':'Starts at ')+clock(a,true)+' · '+name
             button.setAttribute('aria-label',name+(held?', sustained':'')+', '+clock(a,true))
             button.onclick=()=>seek(a)
             row.append(button)
@@ -383,6 +413,9 @@ function bindAnalysis(){
       box.checked=saved?saved.tasks.includes(task):project?task!=='notes':guitar?task==='harmony':task==='notes'
     }
     timingControls()
+    noteEngine.value=saved?.instrument||!noteProblem?'muscriptor':'classic'
+    instrument.value=saved?.instrument||'auto'
+    noteControls()
     input('manualBpm').value=String(settings.bpm??'')
     input('manualOffset').value=String(settings.offset??'')
     input('manualTuning').value=String(settings.tuning??'')
@@ -390,13 +423,19 @@ function bindAnalysis(){
     input('manualMeter').value=settings.meter||''
     engine.value=available&&saved?.neural!==false?'neural':'classic'
     const result=saved?.result
-    text('estimates',result?(saved?.neural?'Neural':'Built-in')+' · Track estimate · '+[describe(result),result.device?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
+    text('estimates',result?(saved?.instrument?'MuScriptor · '+instrumentName(saved.instrument):saved?.neural?'Neural':'Built-in')+' · Track estimate · '+[describe(result),(result.noteDevice||result.device)?.toUpperCase(),result.downbeats?.length&&result.downbeats.length+' downbeats',result.spectralKey&&result.spectralKey!==result.key&&'Spectral key '+result.spectralKey,result.chords&&result.chords.length+' chord regions',result.notes&&result.notes.length+' notes'].filter(Boolean).join(' · '):'')
     text('analysisRun',saved?'Reanalyze':'Analyze')
     text('analysisStatus',saved?'Run again without using the cache. Manual settings stay in effect.':'Only this track will be analyzed.')
   }
   track.onchange=populate
-  el('analyze').onclick=()=>{
-    if(busy||separating)return
+  el('analyze').onclick=async()=>{
+    if(busy||separating||dialog.open)return
+    try{
+      const status=await api.transcription_status()
+      noteProblem=status.problem
+      instrument.replaceChildren(...status.instruments.map(id=>new Option(instrumentName(id),id)))
+    }catch(e){noteProblem=String(e)}
+    if(busy||separating||dialog.open)return
     track.replaceChildren(...session.tracks.filter(t=>t.frames).map(t=>new Option(t.name,t.id)))
     if(session.tracks[selectedIndex()]?.frames)track.value=selectedId
     populate()
@@ -411,6 +450,8 @@ function bindAnalysis(){
     const force=!!session.analysis[track.value]
     const selected=Object.keys(tasks).filter(k=>tasks[k as keyof typeof tasks].checked)
     if(!selected.length)return text('analysisStatus','Choose at least one analysis.')
+    const useModel=tasks.notes.checked&&noteEngine.value==='muscriptor'
+    if(useModel&&noteProblem)return text('analysisStatus',noteProblem)
     const overrides:Overrides={}
     if(input('manualMeter').value)overrides.meter=input('manualMeter').value
     if(key.value)overrides.key=key.value
@@ -424,7 +465,7 @@ function bindAnalysis(){
     text('analysisStatus','Analyzing locally…')
     const current=session
     try{
-      const response=await api.analyze_track(session.project!,track.value,selected,overrides,mode.value==='project',engine.value==='neural',force,mode.value==='independent')
+      const response=await api.analyze_track(session.project!,track.value,selected,overrides,mode.value==='project',engine.value==='neural',force,mode.value==='independent',useModel?instrument.value:null)
       if(session!==current){text('analysisStatus','Project changed. Reopen Analyze.');return}
       session.analysis=response.data
       updateMusicSelection()

@@ -77,11 +77,11 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Analyze in the mixer
 
-Select a full mix and click **Analyze**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run Melody separately. Each waveform shows its own pitch contour. The analysis dropdown selects the track for the sheet and live chord.
+Select a full mix and click **Analyze**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run **Notes** separately. Each waveform shows its own pitch contour. The analysis dropdown selects the track for the sheet and live chord.
 
 Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. The dropdown switches between analyzed sources. Reopen Analyze on a track to review its estimates or change settings. **Reanalyze** bypasses the cache and updates the shared estimate only after success. Identical audio with the same analysis configuration shares that result. Each track retains its own manual overrides. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.
 
-The local CPU worker estimates a steady tempo and beat phase from spectral flux. It cannot identify downbeats or changing tempos reliably. Meter defaults to 4/4. Pitch-class profiles estimate major/minor keys and triads. Tuning is an estimate relative to A4. Melody uses autocorrelation for one dominant pitch, so chords and overlapping instruments can produce incorrect notes. Short, silent or ambiguous passages may have no estimates. Review results by ear before transcribing.
+The local CPU worker estimates a steady tempo and beat phase from spectral flux. It cannot identify downbeats or changing tempos reliably. Meter defaults to 4/4. Pitch-class profiles estimate major/minor keys and triads. Tuning is an estimate relative to A4. The built-in note detector uses autocorrelation for one dominant pitch, so chords and overlapping instruments can produce incorrect notes. Short, silent or ambiguous passages may have no estimates. Review results by ear before transcribing.
 
 The library caches results by audio digest, algorithm version, analysis selection and tuning. Track-specific overrides stay separate, including for duplicate tracks. The mixer displays estimates only. Score editing and tab export are future work.
 
@@ -95,13 +95,22 @@ The optional engine reuses the isolated separator Python environment. After sett
 
 The installer verifies pinned downloads of [Beat This!](https://github.com/CPJKU/beat_this) 1.1.0 with final0 and [ChordMini](https://github.com/ptnghia-j/ChordMini) with ChordNet 2E1D. Weights and code stay under Cache. Analysis runs locally with CUDA when available and otherwise CPU. The original CPU analyzer remains selectable.
 
-Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and choose **Use this track as project timing** with **Key, chords & tuning**. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. Melody and tuning use the existing estimators. Tuning overrides affect pitch analysis, not ChordNet's trained frequency bins.
+Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and choose **Use this track as project timing** with **Key, chords & tuning**. Use Auto meter and leave tempo and bar start blank for detected downbeats. Setting any of these manually switches to a fixed grid. The displayed BPM summarizes median beat spacing. The time signature defaults to 4/4 and is not inferred. Key uses a duration-weighted chord heuristic with the spectral estimate as fallback. The note engine is selected separately. Manual tuning affects the built-in pitch detector only for note transcription. ChordNet and MuScriptor use their trained pitch representations.
+
+### Optional polyphonic transcription
+
+1. Set up the separator Python environment first. Run `.\Setup-MuScriptor.ps1` from the StemLab folder in PowerShell. It installs the MuScriptor 0.4.0 inference packages under `Cache\muscriptor-packages` and reuses the separator's PyTorch installation.
+2. Sign in to [MuScriptor Medium](https://huggingface.co/MuScriptor/muscriptor-medium), review and accept the model terms, then download **model.safetensors** and **config.json** from the Files tab. The model weights are CC BY-NC 4.0.
+3. Keep both files in `%USERPROFILE%\Downloads\muscriptor-medium` or `Cache\analysis-models\muscriptor-medium`. The latter takes priority. Set `STEMLAB_MUSCRIPTOR_DIR` before launch to specify another folder. Open Analyze again after downloading. The worker checks the Medium weights against the pinned SHA-256 before inference.
+4. Under **Analyze**, enable **Notes**, select **MuScriptor Medium** and choose **Auto-detect** for a mix or a specific instrument for an isolated stem. An explicit choice constrains every detected event to that instrument. Run **Reanalyze** to replace an older report. Audio stays local. CUDA is selected when available, otherwise CPU.
+
+The note sheet highlights simultaneous notes. For multiple detected instruments, the sheet filter changes the visible notes while keeping the same chords, project timing and playback. Drum hits use kit labels. Performed timing, instrument and MIDI pitch are retained. The model does not report playing dynamics or string positions.
 
 To analyze a single instrument, select its track, choose **Analyze**, and check **Key, chords & tuning**. **Follow project** uses the same beats, bar boundaries and meter as the timing source, even when a stem has an older tempo estimate. Chords, melody, key and tuning still come from the selected track. Choose **Independent timing** and run analysis to give one track its own grid. To change the project grid, analyze another track with **Use this track as project timing**.
 
 When opening older projects, StemLab prefers the earliest imported recording with a usable tempo over a previously selected separated stem. This leaves saved estimates intact. An explicit project timing choice takes priority.
 
-Enable **Melody** during analysis to see note names in the sheet. Select the analyzed track in the dropdown and open **Note sheet** for melody alone or **Chord sheet** for combined analysis. With **Grid** on, read notes from top to bottom within each beat. A dash before a pitch marks a held note. Click a note to seek to its onset. **Notes** toggles the melody beneath chords.
+Enable **Notes** during analysis to see note names in the sheet. Select the analyzed track in the dropdown and open **Note sheet** for melody alone or **Chord sheet** for combined analysis. With **Grid** on, read notes from top to bottom within each beat. A dash before a pitch marks a held note. Click a note to seek to its onset. **Notes** toggles the melody beneath chords.
 
 **Grid** in the chord sheet displays numbered beats. Click a number to seek to the beat or a chord to hear its original onset within the measure. The highlighted column follows playback. With a fixed grid, each column represents a meter subdivision.
 

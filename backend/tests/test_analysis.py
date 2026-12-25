@@ -11,6 +11,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import analysis
+import transcription
 from neural_analysis import beat_map, chord_key, segments
 from music_features import RATE, analyze, fit_tempo, classify
 from storage import Library
@@ -18,6 +19,24 @@ from storage_usage import trash_plan, purge_trash
 
 
 class FeatureTests(unittest.TestCase):
+    def test_polyphonic_events_keep_instrument_and_performed_times(self):
+        def end(pitch, a, b, instrument):
+            start = SimpleNamespace(pitch=pitch, start_time=a, instrument=instrument)
+            return SimpleNamespace(start_event=start, end_time=b)
+        events = [SimpleNamespace(completed=1), end(67, .125, .41, "violin"),
+                  end(36, .7, .71, "drums"), end(40, .01, 4., "acoustic_guitar"),
+                  end(50, 3., 4., "voice")]
+        self.assertEqual(transcription.collect(events, 2.), [
+            [.01, 2., "E2", "acoustic_guitar", 40],
+            [.125, .41, "G4", "violin", 67],
+            [.7, .71, "C2", "drums", 36]])
+
+    def test_invalid_instrument_rejected_before_worker(self):
+        with self.assertRaises(ValueError):
+            analysis.run(None, "", "", ["notes"], {}, False, instrument="bad")
+        with self.assertRaises(ValueError):
+            analysis.run(None, "", "", ["tempo"], {}, False, instrument="auto")
+
     def test_silence_has_no_pitch_or_tempo(self):
         self.assertEqual(analyze(np.zeros((44100*4, 2)), analysis.TASKS),
                          dict(tuning=None, chords=[], notes=[]))
@@ -103,6 +122,15 @@ class AnalysisPersistence(unittest.TestCase):
                     self.assertFalse(result["cached"])
                     self.assertEqual(result["data"][first]["result"]["bpm"], 123)
                     self.assertEqual(result["data"][second]["overrides"]["bpm"], 90)
+                    self.assertEqual(worker.call_count, 2)
+                with patch("analysis.transcription.status", return_value={"problem": ""}), \
+                        patch("analysis.subprocess.Popen") as worker:
+                    worker.return_value.returncode = 0
+                    worker.return_value.communicate.return_value = ('{"notes":[]}', "")
+                    for instrument in ("acoustic_guitar", "voice", "voice"):
+                        result = analysis.run(bridge, key, first, ["notes"], {}, False, instrument=instrument)
+                        self.assertEqual(result["data"][first]["instrument"], instrument)
+                    self.assertTrue(result["cached"])
                     self.assertEqual(worker.call_count, 2)
                 lib.set_deleted(key, True)
                 purge_trash(lib, key, trash_plan(lib, key)[0])

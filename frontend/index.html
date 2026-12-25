@@ -52,7 +52,7 @@
     <div class="line"><strong id="analysisTitle">Analyze audio</strong><span class="space"></span><button type="button" id="analysisClose">Close</button></div>
     <fieldset id="analysisFields">
       <label>Source track<select id="analysisTrack"></select></label>
-      <label>Analysis engine<select id="engineChoice"><option value="neural">Beat This! + ChordMini · Experimental</option><option value="classic">Built-in · CPU</option></select></label>
+      <label>Tempo and chord engine<select id="engineChoice"><option value="neural">Beat This! + ChordMini · Experimental</option><option value="classic">Built-in · CPU</option></select></label>
       <label>Timing<select id="timingMode">
         <option value="inherit">Follow project</option>
         <option value="project">Use this track as project timing</option>
@@ -62,7 +62,12 @@
       <div class="line">
         <label><input type="checkbox" id="taskTempo"> Tempo</label>
         <label><input type="checkbox" id="taskHarmony"> Key, chords & tuning</label>
-        <label><input type="checkbox" id="taskNotes"> Melody</label>
+        <label><input type="checkbox" id="taskNotes"> Notes</label>
+      </div>
+      <div id="noteSettings" hidden>
+        <label>Note transcription<select id="noteEngine"><option value="classic">Built-in · single melody</option><option value="muscriptor">MuScriptor Medium · polyphonic</option></select></label>
+        <label id="instrumentField" hidden>Instrument<select id="noteInstrument"></select></label>
+        <small id="noteHint"></small>
       </div>
       <p id="estimates"></p>
       <b>Manual settings</b>
@@ -252,7 +257,7 @@
 </div>
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
 <div id="sheetPanel" hidden>
-  <div class="line" id="sheetHead"><strong id="sheetTitle">Chord sheet</strong><small id="sheetTiming"></small><span class="space"></span>
+  <div class="line" id="sheetHead"><strong id="sheetTitle">Chord sheet</strong><small id="sheetTiming"></small><select id="sheetInstrument" aria-label="Filter notes by instrument" hidden></select><span class="space"></span>
     <button id="prevChord">Previous chord</button><button id="nextChord">Next chord</button>
     <label><input type="checkbox" id="followChord" checked> Follow</label>
   </div>

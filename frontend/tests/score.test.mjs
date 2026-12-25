@@ -66,6 +66,9 @@ test('automatic timing covers the audio tail and uses harmonica playback when se
   const {score}=buildScore([input],timing,9)
   assert.equal(score.barTimes.join(),'1,3,5,7,9')
   assert.equal(score.parts[0].program,22)
+  assert.ok(score.parts[0].tuning.every(base=>base>=35))
+  const note=score.parts[0].notes[0]
+  assert.equal(score.parts[0].tuning[note.string-1]+note.fret,67)
   assert.equal(score.parts[0].notes[0].tick,16)
   assert.equal(buildScore([input],scoreTiming({overrides:{bpm:110},result:{}}),9).score.barTimes,undefined)
 })

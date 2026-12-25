@@ -34,7 +34,11 @@ function scoreTiming(entry:AnalysisMap[string]){
 // GP5 also represents notation-only voices as string slots. Keep a slot
 // occupied through a sustain and reuse it on a repeated pitch.
 function staffNotes(groups:Map<number,PickedNote[]>,drums:boolean){
-  const tuning=drums?[0,0,0,0,0,0,0]:[28,28,28,21,21,12,0]
+  // Some readers infer the clef from the lowest virtual string even with
+  // explicit clef metadata. Keep the slots within the performed register.
+  let floor=60
+  for(const group of groups.values())for(const note of group)floor=Math.min(floor,note.midi)
+  const tuning=drums?Array(7).fill(0):floor>=28?Array(7).fill(floor):[28,28,28,21,21,12,0]
   const held=new Map<number,PickedNote>(),notes:PickedNote[]=[]
   for(const [tick,group] of groups){
     for(const n of group.sort((a,b)=>b.midi-a.midi)){

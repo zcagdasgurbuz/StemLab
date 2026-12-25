@@ -3,6 +3,7 @@ from collections import defaultdict
 from io import BytesIO
 from math import isfinite
 from pathlib import Path
+from statistics import median
 import sys
 import tempfile
 
@@ -85,6 +86,14 @@ def _timeline(score, end, size):
     return prefix, count, changes
 
 
+def _duration(remaining, offset):
+    """Prefer a single readable note over ties, keeping beat boundaries for syncopation."""
+    for length in (16, 12, 8, 6, 4, 3, 2, 1):
+        alignment = 4 if length >= 8 else 2 if length >= 4 else 1
+        if length <= remaining and offset % alignment == 0:
+            return length
+
+
 def _write_part(m, track, events, normal_size, prefix, changes_by_bar):
     active = {}
     expected = []
@@ -101,8 +110,10 @@ def _write_part(m, track, events, normal_size, prefix, changes_by_bar):
                 else:
                     active[string] = fret
             stop = next((i for i in range(t+1, base+size) if i in events), base+size)
-            length = next(k for k in (16, 8, 4, 2, 1) if k <= stop-t and (t-base) % k == 0)
-            beat = m.Beat(voice, duration=m.Duration(value=16//length), start=measure.header.start+(t-base)*240,
+            length = _duration(stop-t, t-base)
+            dotted = length in (3, 6, 12)
+            duration = m.Duration(value=(24 if dotted else 16)//length, isDotted=dotted)
+            beat = m.Beat(voice, duration=duration, start=measure.header.start+(t-base)*240,
                           status=m.BeatStatus.normal if active else m.BeatStatus.rest)
             if track.number == 1 and t == base and i in changes_by_bar:
                 beat.effect.mixTableChange = m.MixTableChange(
@@ -193,6 +204,12 @@ def encode(score):
         track.strings = [m.GuitarString(i, pitch) for i, pitch in enumerate(part["tuning"], 1)]
         if not track.settings.tablature:
             track.fretCount = 99
+        if kind == "staff":
+            # The virtual string slots encode MIDI pitches, not the staff's register.
+            # Explicitly set both clefs so the reader won't infer bass from slot 7.
+            treble = track.channel.instrument in (22, 52, 53, 54) or median(
+                n["midi"] for n in part["notes"]) >= 57
+            track.clefTranspose = track.clefTransposeSecondary = 0 if treble else 12
         expected.append(_write_part(m, track, events, size, prefix, changes))
 
     buf = BytesIO()
@@ -210,6 +227,9 @@ def encode(score):
                 or part.strings != original.strings or part.name != original.name
                 or part.isPercussionTrack != original.isPercussionTrack
                 or part.settings.tablature != original.settings.tablature
+                or (original.clefTranspose is not None and
+                    (part.clefTranspose, part.clefTransposeSecondary) !=
+                    (original.clefTranspose, original.clefTransposeSecondary))
                 or part.channel.channel != original.channel.channel
                 or (not part.isPercussionTrack and part.channel.instrument != original.channel.instrument)
                 or len(part.measures) != len(original.measures)):

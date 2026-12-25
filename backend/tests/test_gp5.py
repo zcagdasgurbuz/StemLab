@@ -82,6 +82,20 @@ class ExportTests(unittest.TestCase):
                 seconds += beat.duration.time / 960 * 60 / tempo
             self.assertAlmostEqual(seconds, expected)
 
+    def test_harmonica_uses_treble_and_dotted_rhythm_without_changing_pitch(self):
+        from io import BytesIO
+        harp = dict(name="Harmonica", kind="staff", program=22, tuning=[28, 28, 28, 21, 21, 12, 0],
+                    capo=0, notes=[dict(string=1, fret=48, midi=76, tick=2, end=8)])
+        data = gp5.encode(dict(tempo=128, num=4, den=4, parts=[harp]))
+        import guitarpro as gp
+        track = gp.parse(BytesIO(data)).tracks[0]
+        self.assertEqual((track.clefTranspose, track.clefTransposeSecondary), (0, 0))
+        sounding = [b for b in track.measures[0].voices[0].beats if b.notes]
+        self.assertEqual(len(sounding), 1)
+        self.assertTrue(sounding[0].duration.isDotted)
+        self.assertEqual(sounding[0].duration.time, 1440)
+        self.assertEqual(sounding[0].notes[0].realValue, 76)
+
     def test_invalid_overlap_preserves_destination(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "part.gp5"

@@ -4,7 +4,7 @@ A personal Windows workstation for AI stem separation and multitrack listening. 
 
 ## Guitar tablature and Guitar Pro
 
-For a combined score, run **Notes** analysis on each stem and click **Multitrack GP5** in the mixer or sheet. Choose parts, check instrument assignments, and adjust tuning and capo per guitar or bass. A mixed transcription with instrument labels offers one part per detected instrument. By default, analyzed descendants take priority over their parents to avoid doubling. Selecting several tracks in the mixer preselects their parts instead.
+For a combined score, run **Notes** analysis on each stem and click **Multitrack GP5** in the mixer or sheet. Choose parts, check instrument assignments, and adjust tuning and capo per guitar or bass. Each mixer track has one row. Expand the instrument count to select individual parts from a mixed track. Each checked instrument becomes a separate GP5 part. Tracks without notes are disabled. Selecting several tracks in the mixer limits the initial selection to those tracks. When both a parent and its analyzed descendants are candidates, only the descendants start checked to avoid doubling.
 
 **Timing** defaults to the project reference. All parts share that grid, including pickups, leading silence and trailing rests through the last note. Change the timing source to use another track's grid for the whole score. **Export GP5** writes one editable file with notation and tabs for guitar and bass, percussion for drums, and standard notation for other instruments. GP5 supports seven simultaneous note slots per staff. The export status reports merged or unplayable notes. GP5 names are limited to 40 bytes in the Windows Western encoding.
 

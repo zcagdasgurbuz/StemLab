@@ -15,8 +15,20 @@ test('analyzed descendants take priority and mixed sources split by detected ins
     a:{result:{notes:[[0,.2,'G3','electric_bass'],[1,2,'A4','acoustic_piano']]}},
     c:{result:{notes:[[2,3,'B3']]}}
   })
-  assert.equal(parts.map(p=>p.instrument).join(),'electric_bass,acoustic_piano,voice')
-  assert.equal(parts.filter(p=>p.leaf).map(p=>p.id).join(),'c')
+  assert.equal(parts.map(p=>p.id).join(),'a,b,c')
+  assert.equal(parts[0].parts.map(p=>p.instrument).join(),'electric_bass,acoustic_piano')
+  assert.equal(parts[1].parts.length,0)
+  assert.equal(parts[2].parts[0].instrument,'voice')
+  assert.equal(parts.filter(p=>p.checked).map(p=>p.id).join(),'c')
+})
+
+test('explicit selection still avoids doubling selected descendants',()=>{
+  const tracks=[{id:'mix',name:'Mix'},{id:'g',group:'mix',name:'Guitar'},{id:'v',group:'mix',name:'Voice'}]
+  const map=Object.fromEntries(tracks.map(t=>[t.id,{result:{notes:[[0,.2,'G3']]}}]))
+  const checked=ids=>scoreSources(tracks,map,new Set(ids)).filter(t=>t.checked).map(t=>t.id).join()
+  assert.equal(checked([]),'g,v')
+  assert.equal(checked(['mix','g']),'g')
+  assert.equal(checked(['g','v']),'g,v')
 })
 
 test('an early pickup shifts all tracks by the same full bar, including percussion',()=>{

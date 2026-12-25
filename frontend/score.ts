@@ -66,25 +66,27 @@ function buildScore(inputs:ScoreInput[],timing:ReturnType<typeof scoreTiming>){
   return {score,omitted}
 }
 
-function scoreSources(tracks:Session['tracks'],map:AnalysisMap){
-  const analyzed=tracks.filter(t=>map[t.id]?.result.notes?.length)
+function scoreSources(tracks:Session['tracks'],map:AnalysisMap,selected=new Set<string>()){
+  const eligible=tracks.filter(t=>map[t.id]?.result.notes?.length&&(selected.size<2||selected.has(t.id)))
+  const candidates=new Set(eligible.map(t=>t.id))
   const parents=new Set<string>(),parent=new Map(tracks.map(t=>[t.id,t.group]))
-  for(const track of analyzed){
+  for(const track of eligible){
     let id=track.group
     while(id&&!parents.has(id)){parents.add(id);id=parent.get(id)??null}
   }
-  return analyzed.flatMap(track=>{
+  return tracks.map(track=>{
     const entry=map[track.id],groups=new Map<string,TimedLabel[]>()
-    for(const note of entry.result.notes!){
+    for(const note of entry?.result.notes||[]){
       const tag=note[3]||entry.instrument||''
       if(!groups.has(tag))groups.set(tag,[])
       groups.get(tag)!.push(note)
     }
-    return Array.from(groups,([tag,notes])=>{
+    const parts=Array.from(groups,([tag,notes])=>{
       const instrument=guessInstrument(track.name,tag)
       const name=groups.size>1?instrumentName(instrument)+' - '+track.name:track.name
-      return {name,notes,instrument,id:track.id,leaf:!parents.has(track.id)}
+      return {name,notes,instrument,id:track.id}
     })
+    return {name:track.name,id:track.id,parts,checked:candidates.has(track.id)&&!parents.has(track.id)}
   })
 }
 
@@ -93,13 +95,15 @@ function bindScoreExport(){
   const all=el('scoreAll') as HTMLInputElement,save=el('scoreSave') as HTMLButtonElement
   const container=el('scoreRows')
   let rows:{checkbox:HTMLInputElement,read:()=>ScoreInput}[]=[]
+  let syncGroups:(()=>number)[]=[]
   let map:AnalysisMap
   function refresh(){
     const count=rows.filter(r=>r.checkbox.checked).length
     all.checked=count===rows.length
     all.indeterminate=count>0&&!all.checked
     save.disabled=!count
-    text('scoreStatus',count+' of '+rows.length+' parts selected')
+    const tracks=syncGroups.reduce((sum,sync)=>sum+sync(),0)
+    text('scoreStatus',tracks+(tracks===1?' track':' tracks')+' selected | '+count+(count===1?' GP5 part':' GP5 parts'))
     const t=scoreTiming(map[clock.value])
     text('scoreGridInfo',Math.round(t.bpm)+' BPM'+(t.fallback?' (default)':'')+' | '+t.num+'/'+t.den+' | Fixed tempo, 1/16 grid')
   }
@@ -113,19 +117,21 @@ function bindScoreExport(){
   }
   el('scoreExport').onclick=()=>{
     map=session.analysis
-    const sources=scoreSources(session.tracks,map)
+    const sources=scoreSources(session.tracks,map,selection)
     if(!sources.length)return
     const timing=session.tracks.filter(t=>map[t.id])
     clock.replaceChildren(...timing.map(t=>new Option((map[t.id].reference?'Project - ':'')+t.name,t.id)))
     clock.value=timing.find(t=>map[t.id].reference)?.id||timing.find(t=>map[t.id].overrides.bpm||map[t.id].result.bpm)?.id||timing[0].id
     container.replaceChildren()
-    rows=sources.map(part=>{
+    rows=[]
+    syncGroups=[]
+    function addPart(part:ReturnType<typeof scoreSources>[number]['parts'][number],target:HTMLElement,checked:boolean,nested:boolean){
       const row=document.createElement('div'),label=document.createElement('label')
       row.className='scoreRow'
       const checkbox=document.createElement('input')
       checkbox.type='checkbox'
-      checkbox.checked=selection.size>1?selection.has(part.id):part.leaf
-      label.append(checkbox,part.name)
+      checkbox.checked=checked
+      label.append(checkbox,nested?instrumentName(part.instrument)+' ('+part.notes.length+')':part.name)
       label.title=part.name+' | '+part.notes.length+' notes'
       const instrument=dropdown('Instrument for '+part.name),tuning=dropdown('Tuning for '+part.name),capo=dropdown('Capo for '+part.name)
       for(const id of Object.keys(scorePrograms))instrument.add(new Option(id==='voice'?'Vocals':instrumentName(id),id))
@@ -148,10 +154,56 @@ function bindScoreExport(){
         capo.value=(el('tabCapo') as HTMLSelectElement).value
       }
       row.append(label,instrument,tuning,capo,notation)
-      container.append(row)
-      return {checkbox,read:()=>({name:part.name,notes:part.notes,instrument:instrument.value,
-        tuning:presets[tuning.value]||[],capo:Number(capo.value)})}
-    })
+      target.append(row)
+      rows.push({checkbox,read:()=>({name:part.name,notes:part.notes,instrument:instrument.value,
+        tuning:presets[tuning.value]||[],capo:Number(capo.value)})})
+      return checkbox
+    }
+    for(const [index,source] of sources.entries()){
+      if(source.parts.length===1){
+        const box=addPart(source.parts[0],container,source.checked,false)
+        syncGroups.push(()=>Number(box.checked))
+        continue
+      }
+      const group=document.createElement('div'),row=document.createElement('div')
+      const label=document.createElement('label'),box=document.createElement('input')
+      box.type='checkbox'
+      label.append(box,source.name)
+      row.className='scoreRow'
+      row.append(label)
+      group.append(row)
+      container.append(group)
+      if(!source.parts.length){
+        box.disabled=true
+        const hint=document.createElement('small')
+        hint.className='scoreMissing'
+        hint.textContent='No notes to export'
+        row.append(hint)
+        continue
+      }
+      const toggle=document.createElement('button'),children=document.createElement('div')
+      children.id='scoreParts'+index
+      children.className='scoreParts'
+      children.hidden=true
+      toggle.className='scoreExpand'
+      toggle.setAttribute('aria-controls',children.id)
+      toggle.setAttribute('aria-expanded','false')
+      toggle.onclick=()=>{
+        children.hidden=!children.hidden
+        toggle.setAttribute('aria-expanded',String(!children.hidden))
+      }
+      row.append(toggle)
+      group.append(children)
+      const boxes=source.parts.map(part=>addPart(part,children,source.checked,true))
+      box.onchange=()=>{for(const child of boxes)child.checked=box.checked}
+      syncGroups.push(()=>{
+        const count=boxes.filter(child=>child.checked).length
+        box.checked=count===boxes.length
+        box.indeterminate=count>0&&!box.checked
+        toggle.textContent=count+' of '+boxes.length+' instruments'
+        return Number(count>0)
+      })
+    }
     refresh()
     dialog.showModal()
     container.scrollTop=0

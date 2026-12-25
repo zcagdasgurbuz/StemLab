@@ -323,6 +323,12 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .scoreRow{display:grid;grid-template-columns:minmax(130px,1fr) 204px 145px 77px;gap:12px;align-items:center;padding:10px 3px;border-bottom:1px solid var(--edge)}
 .scoreRow label{overflow-wrap:anywhere;cursor:pointer}
 .scoreRow small{grid-column:3/5}
+.scoreRow .scoreMissing{grid-column:2/5}
+.scoreExpand{grid-column:2/5;justify-self:start;color:var(--mint);background:#192e2b;border-color:#31544c}
+.scoreExpand:before{content:'+';display:inline-block;width:16px;margin-right:5px}
+.scoreExpand[aria-expanded=true]:before{content:'-'}
+.scoreParts{background:#11171c;border-left:2px solid #31544c}
+.scoreParts label{padding-left:18px;color:#c3d4d1;font-size:13px}
 .scoreHeader{color:#a4b5c4;font-size:13px;margin-top:10px;padding-right:15px}
 #scoreBottom{margin-top:18px}
 #scoreStatus{overflow-wrap:anywhere;user-select:text}

@@ -26,6 +26,23 @@ function trackMusic(map:AnalysisMap,id:string){
   return {music,overrides,timingId,useSong:timingId!==id}
 }
 
+// Events use half-open intervals so an onset at a beat boundary appears once.
+function notesByBeat(notes:TimedLabel[],starts:number[],end:number){
+  const slots=starts.map(()=>[] as {index:number,held:boolean}[])
+  let lo=0,hi=notes.length
+  while(lo<hi){
+    const mid=(lo+hi)>>1
+    if(notes[mid][1]<=starts[0])lo=mid+1
+    else hi=mid
+  }
+  for(let i=lo;i<notes.length&&notes[i][0]<end;i++){
+    const [a,b]=notes[i]
+    for(let j=beatIndex(starts,a);j<starts.length&&starts[j]<b;j++)
+      slots[j].push({index:i,held:a<starts[j]})
+  }
+  return slots
+}
+
 function bindAnalysis(){
   const dialog=el('analysisPanel') as HTMLDialogElement
   const source=el('musicSource') as HTMLSelectElement
@@ -62,9 +79,7 @@ function bindAnalysis(){
     if(!el("sheetPanel").hidden)highlightMeasure(t)
     const current=session.analysis?.[source.value]?.result
     const chord=enabled('chords')?at(current?.chords,t):''
-    const selectedNotes=session.analysis?.[selectedId]?.result.notes
-    const note=enabled('notes')?at(selectedNotes,t):''
-    const label=[chord&&'Chord '+chord,note&&'Note '+note].filter(Boolean).join(' · ')
+    const label=chord?'Chord '+chord:''
     if(el('liveHarmony').textContent!==label)text('liveHarmony',label)
   }
   updateMusicSelection=()=>{
@@ -91,13 +106,18 @@ function bindAnalysis(){
     const hasNotes=session.tracks.some(t=>map[t.id]?.result.notes?.length)
     source.hidden=!entry
     source.title=source.selectedOptions[0]?.text||''
-    const sheetReady=!!entry&&!!chords.length
+    const notes=music.notes||[]
+    const sheetReady=!!entry&&!!(chords.length||notes.length)
+    const title=chords.length?'Chord sheet':'Note sheet'
+    text('sheetToggle',title)
+    text('sheetTitle',title)
+    el('prevChord').hidden=el('nextChord').hidden=!chords.length
     el('sheetToggle').hidden=!sheetReady
     if(!sheetReady&&!el('sheetPanel').hidden){setSheet(false);draw();return}
     const sheet=!el('sheetPanel').hidden
     el('beatsToggle').hidden=!music.bpm
     el('chordsToggle').hidden=sheet||!chords.length
-    el('notesToggle').hidden=sheet||!hasNotes
+    el('notesToggle').hidden=sheet?!notes.length||!chords.length:!hasNotes
     const summary=describe(music)
     text('musicSummary',entry?(summary==='4/4'&&!music.bpm?(music.notes?.length?music.notes.length+' notes':'No clear estimate'):summary):'Find tempo, key, chords or notes')
     el('musicSummary').title=entry?'Estimates with manual settings applied. Meter is set manually.':''
@@ -109,7 +129,7 @@ function bindAnalysis(){
     const length=(session.tracks.find(t=>t.id===timingId)?.frames||session.length)/session.rate
     const bars=detected?music.downbeats!.filter(t=>t<length):Array.from({length:Math.max(0,Math.ceil((length-offset)/bar))},(_,i)=>offset+i*bar)
     if(sheet){
-      renderSheet(chords,bars,length,detected?Math.min(length,(music.beats?.at(-1)??bars.at(-1)!)+beat):length,
+      renderSheet(chords,enabled('notes')||!chords.length?notes:[],bars,length,detected?Math.min(length,(music.beats?.at(-1)??bars.at(-1)!)+beat):length,
         (useSong?'Song · ':'')+(detected?'Detected downbeats':music.bpm?'Fixed grid':'Time ranges'),
         !!music.bpm,detected?music.beats:undefined,beat,num)
       musicPosition(time)
@@ -189,11 +209,16 @@ function bindAnalysis(){
   let cells:{start:number,end:number,cell:HTMLElement,starts:number[]}[]=[]
   let activeBeat:HTMLElement|null=null
   let currentEvent=-1
+  let activeNote:HTMLElement|null=null
   function setSheet(open:boolean){
     el('sheetToggle').setAttribute('aria-pressed',String(open))
     el('sheetPanel').hidden=!open
     el('desk').hidden=open
-    if(!open)el('sheetBars').replaceChildren()
+    if(!open){
+      el('sheetBars').replaceChildren()
+      cells=[]
+      activeNote=activeBeat=currentCell=null
+    }
   }
   function seek(t:number){transport(null,Math.ceil(t*session.rate))}
   function jump(direction:number){
@@ -217,6 +242,13 @@ function bindAnalysis(){
       activeBeat=beat
       activeBeat?.classList.add('playingBeat')
     }
+    const note=Array.from((beat||active)?.querySelectorAll<HTMLElement>('[data-note]')||[])
+      .find(n=>Number(n.dataset.start)<=t&&t<Number(n.dataset.end))||null
+    if(note!==activeNote){
+      activeNote?.classList.remove('playingNote')
+      activeNote=note
+      note?.classList.add('playingNote')
+    }
     if(active!==currentCell){
       currentEvent=-2
       currentCell?.classList.remove('playingBar')
@@ -232,7 +264,7 @@ function bindAnalysis(){
       if(index>=0)active?.querySelectorAll('[data-event="'+index+'"]').forEach(b=>b.classList.add('playingChord'))
     }
   }
-  function renderSheet(events:TimedLabel[],bars:number[],length:number,ending:number,mode:string,numbered:boolean,detected:number[]|undefined,step:number,count:number){
+  function renderSheet(events:TimedLabel[],notes:TimedLabel[],bars:number[],length:number,ending:number,mode:string,numbered:boolean,detected:number[]|undefined,step:number,count:number){
     const container=el('sheetBars')
     container.replaceChildren()
     text('sheetTiming',mode)
@@ -278,9 +310,38 @@ function bindAnalysis(){
         button.classList.toggle('continuation',a<start)
         button.onclick=()=>seek(Math.max(a,start))
         const slot=columns[beatIndex(starts,Math.max(start,a))]
-        if(slot)slot.append(button)
+        if(slot){
+          let chordRow=slot.querySelector('.beatChords')
+          if(!chordRow){
+            chordRow=document.createElement('div')
+            chordRow.className='beatChords'
+            slot.append(chordRow)
+          }
+          chordRow.append(button)
+        }
         else cell.append(button)
       })
+      if(notes.length){
+        const groups=notesByBeat(notes,starts.length?starts:[start],end)
+        groups.forEach((group,j)=>{
+          const row=document.createElement('div')
+          row.className='beatNotes'
+          for(const {index,held} of group){
+            const [a,b,name]=notes[index]
+            const button=document.createElement('button')
+            button.dataset.note=String(index)
+            button.dataset.start=String(a)
+            button.dataset.end=String(b)
+            button.textContent=held?'–'+name:name
+            button.classList.toggle('heldNote',held)
+            button.title=(held?'Held from ':'Starts at ')+clock(a,true)+' · '+name
+            button.setAttribute('aria-label',name+(held?', sustained':'')+', '+clock(a,true))
+            button.onclick=()=>seek(a)
+            row.append(button)
+          }
+          if(columns[j]||group.length)(columns[j]||cell).append(row)
+        })
+      }
       if(cell.children.length===1)cell.append('—')
       cells.push({start,end,cell,starts})
       container.append(cell)

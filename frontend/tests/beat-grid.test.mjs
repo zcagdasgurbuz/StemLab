@@ -5,7 +5,27 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 
 const code=stripTypeScriptTypes(readFileSync(new URL('../analysis.ts',import.meta.url),'utf8'))
-const {measureBeats,beatIndex,trackMusic}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic})')
+const {measureBeats,beatIndex,trackMusic,notesByBeat}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat})')
+
+test('notes stay ordered within beats, including sustains, rests and exact boundaries',()=>{
+  const notes=[[0,.2,'E4'],[.25,1,'G4'],[1,1.25,'G4'],[2,3,'A4']]
+  const slots=notesByBeat(notes,[0,.5,1,1.5],2)
+  assert.deepEqual(JSON.parse(JSON.stringify(slots)),[
+    [{index:0,held:false},{index:1,held:false}],
+    [{index:1,held:true}],
+    [{index:2,held:false}],
+    []
+  ])
+})
+
+test('a note can carry across a bar into irregular detected beats',()=>{
+  const slots=notesByBeat([[1.9,2.53,'C4'],[2.53,2.6,'D4']],[2,2.51,3.04],3.5)
+  assert.deepEqual(JSON.parse(JSON.stringify(slots)),[
+    [{index:0,held:true}],
+    [{index:0,held:true},{index:1,held:false}],
+    []
+  ])
+})
 
 test('project grid replaces stem timing while preserving local musical events',()=>{
   const mix={reference:true,overrides:{meter:'4/4'},result:{bpm:120,offset:.1,beats:[.1,.6],downbeats:[.1,2.1]}}

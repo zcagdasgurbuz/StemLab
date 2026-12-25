@@ -77,7 +77,7 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 ## Analyze in the mixer
 
-Select a full mix and click **Analyze**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run Melody separately. Each waveform shows its own pitch contour. The live note follows the selected track, and the live chord follows the analysis dropdown.
+Select a full mix and click **Analyze**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run Melody separately. Each waveform shows its own pitch contour. The analysis dropdown selects the track for the sheet and live chord.
 
 Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. The dropdown switches between analyzed sources. Reopen Analyze on a track to review its estimates or change settings. **Reanalyze** bypasses the cache and updates the shared estimate only after success. Identical audio with the same analysis configuration shares that result. Each track retains its own manual overrides. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.
 
@@ -100,6 +100,8 @@ Choose **Analyze** on the full recording, select **Beat This! + ChordMini** and 
 To analyze a single instrument, select its track, choose **Analyze**, and check **Key, chords & tuning**. **Follow project** uses the same beats, bar boundaries and meter as the timing source, even when a stem has an older tempo estimate. Chords, melody, key and tuning still come from the selected track. Choose **Independent timing** and run analysis to give one track its own grid. To change the project grid, analyze another track with **Use this track as project timing**.
 
 When opening older projects, StemLab prefers the earliest imported recording with a usable tempo over a previously selected separated stem. This leaves saved estimates intact. An explicit project timing choice takes priority.
+
+Enable **Melody** during analysis to see note names in the sheet. Select the analyzed track in the dropdown and open **Note sheet** for melody alone or **Chord sheet** for combined analysis. With **Grid** on, read notes from top to bottom within each beat. A dash before a pitch marks a held note. Click a note to seek to its onset. **Notes** toggles the melody beneath chords.
 
 **Grid** in the chord sheet displays numbered beats. Click a number to seek to the beat or a chord to hear its original onset within the measure. The highlighted column follows playback. With a fixed grid, each column represents a meter subdivision.
 

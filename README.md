@@ -32,6 +32,10 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 - Pause playback, then expand Settings at the bottom of the sidebar to change the audio buffer. Try 1024 frames first, 2048 for more scheduling headroom or 512 for lower latency. Settings shows output latency. The footer shows any reported underruns. Changing buffer size resets the counter. StemLab remembers the buffer size across launches.
 - The meter turns red above full scale. Reduce gain on overlapping tracks. Waveforms are individually scaled.
 
+## Models
+
+The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. The mixer does not submit separation jobs yet.
+
 ## Verify
 
 Run these commands with the project Python environment active.

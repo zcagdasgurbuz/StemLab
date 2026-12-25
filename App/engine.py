@@ -1,53 +1,19 @@
 """Isolated ONNX Runtime worker. Audio and models stay local."""
-import os, sys, json, ctypes as c, hashlib, math
+import sys, json, math
 from pathlib import Path
 import numpy as np
 import soundfile as sf
-ROOT=Path(os.environ['APPDATA'])/'INTERSECT'
-def models():
-    if not (ROOT/'models').exists(): return {}
-    files=sorted((ROOT/'models').glob('*manifest*.json'))
-    if not files: return {}
-    return {m['model_id']:m for m in json.loads(files[-1].read_text(encoding='utf-8-sig'))['models'] if m['model_id'] in ('bs-roformer-sw-6stem','mvsep-mega-53') and (ROOT/'models'/m['artifacts']['release_asset_name']).is_file()}
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from model_registry import discover, runtime_path, INTERSECT
+from onnx_engine import engine as create_engine
 
-# OrtApi 24, from the bundled onnxruntime_c_api.h
-P,I,S,Z=c.c_void_p,c.c_int,c.c_char_p,c.c_size_t
-def engine(m,gpu):
-    lib=sorted((ROOT/'ort'/'win-x64-directml').glob('*/lib/onnxruntime.dll'))[-1]
-    mod=ROOT/'models'/m['artifacts']['release_asset_name']
-    with mod.open('rb') as f:
-        if hashlib.file_digest(f,'sha256').hexdigest()!=m['artifacts']['sha256']['onnx']:raise RuntimeError('Model checksum mismatch')
-    d=c.WinDLL(str(lib))
-    d.OrtGetApiBase.restype=c.POINTER(P)
-    api=c.WINFUNCTYPE(c.POINTER(P),I)(d.OrtGetApiBase()[0])(24)
-    if not api:raise RuntimeError('ONNX Runtime 1.24 or later required')
-    def check(status):
-        if status:raise RuntimeError(c.WINFUNCTYPE(S,P)(api[2])(status).decode(errors='replace'))
-    def call(idx,types,*args):check(c.WINFUNCTYPE(P,*types)(api[idx])(*args))
-    env,opt,sess,mem=P(),P(),P(),P()
-    call(3,[I,S,P],3,b'StemLab',c.byref(env))
-    call(6,[P],env)
-    call(10,[P],c.byref(opt))
-    call(17,[P],opt)
-    call(24,[P,I],opt,4)
-    if gpu:
-        fn=d.OrtSessionOptionsAppendExecutionProvider_DML
-        fn.restype=P;fn.argtypes=[P,I];check(fn(opt,0))
-    call(7,[P,c.c_wchar_p,P,P],env,str(mod),opt,c.byref(sess))
-    call(69,[I,I,P],1,0,c.byref(mem))
-    n=m['runtime']['chunk_size_samples']
-    x=np.empty((1,2,n),'f');y=np.empty((1,len(m['runtime']['stems']),2,n),'f')
-    def tensor(a):
-        obj=P()
-        call(49,[P,P,Z,P,Z,I,P],mem,a.ctypes.data,a.nbytes,(c.c_int64*a.ndim)(*a.shape),a.ndim,1,c.byref(obj))
-        return obj
-    ins,outs=tensor(x),tensor(y)
-    def separate(chunk):
-        x[0]=chunk.T
-        call(9,[P,P,P,P,Z,P,Z,P],sess,None,(S*1)(b'audio'),c.byref(ins),1,(S*1)(b'stems'),1,c.byref(outs))
-        if not np.isfinite(y).all():raise ValueError('Invalid model output')
-        return y[0]
-    return separate
+def models():
+    folder = INTERSECT / "models"
+    found, _ = discover(folder / "local")
+    return {k: item["record"] for k, item in found.items() if item["source"] == "INTERSECT"}
+
+def engine(m, gpu):
+    return create_engine(m, gpu, runtime_path(), INTERSECT / "models" / m["artifacts"]["release_asset_name"])
 
 def main(job):
     m=models()[job['model']];rt=m['runtime'];sr=rt['sample_rate_hz']
@@ -76,4 +42,3 @@ def main(job):
             print(f'{i+1}/{total}',flush=True)
 if __name__=='__main__':
     main(json.loads(sys.stdin.readline()))
-

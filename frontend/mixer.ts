@@ -2,6 +2,11 @@ type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Session = { project:string|null, projects:{id:string,name:string}[], buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 interface Bridge {
+  model_catalog():Promise<Catalog>
+  model_load(key:string, device:string):Promise<void>
+  model_unload():Promise<void>
+  model_status():Promise<ModelState>
+  model_memory():Promise<{name:string,used:number,total:number}|null>
   startup(): Promise<Session>
   project(action:string,value:string): Promise<Session>
   save(key:string, ids:string[], settings:Setting[]): Promise<void>
@@ -263,6 +268,7 @@ async function poll(){
 }
 window.addEventListener('pywebviewready',()=>{
   api=(window as any).pywebview.api
+  bindModels()
   const buffer=el('buffer') as HTMLSelectElement
   buffer.onchange=()=>{
     const selected=buffer.value
@@ -316,7 +322,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if(dialog.open||library.open||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
+    if((el("modelPanel") as HTMLDialogElement).open||dialog.open||library.open||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

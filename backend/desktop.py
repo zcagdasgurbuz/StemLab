@@ -12,11 +12,13 @@ from output import BUFFER_SIZES, DEFAULT_BUFFER, start_output
 import webview
 from mixer import Mixer, RATE, Track
 from storage import Library
+from model_manager import ModelManager, gpu_memory
 
 
 class Bridge:
     def __init__(self, library):
         self._library = library
+        self._models = ModelManager(library.root)
         self._key = None
         self._ids = []
         self._allow_close = False
@@ -141,6 +143,21 @@ class Bridge:
         self._allow_close = True
         self._window.destroy()
 
+    def model_catalog(self):
+        return self._models.catalog()
+
+    def model_load(self, key, device):
+        self._models.start(key, device)
+
+    def model_unload(self):
+        self._models.stop()
+
+    def model_status(self):
+        return self._models.status()
+
+    def model_memory(self):
+        return gpu_memory()
+
     def set_buffer(self, frames):
         if frames not in BUFFER_SIZES:
             raise ValueError("Unsupported buffer")
@@ -185,6 +202,7 @@ def main():
     finally:
         if api._stream:
             api._stream.close()
+        api._models.stop(closing=True)
         library.close()
 
 

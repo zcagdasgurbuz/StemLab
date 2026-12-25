@@ -9,6 +9,7 @@
   <button id="new"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>New project</button>
   <button id="browse"><svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>Open project</button>
   <button id="closeProject" disabled><svg viewBox="0 0 24 24"><path d="M14 5H4v14h10M10 12h11m-4-4 4 4-4 4"/></svg>Close project</button>
+  <button id="models"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Models<span id="loadedDot" hidden></span></button>
   <details open id="recents"><summary>Recent projects</summary><div id="recentList"></div></details>
  </nav>
  <details id="settings">
@@ -26,6 +27,19 @@
   </div>
  </details>
 </aside>
+<dialog id="modelPanel">
+  <div class="line"><strong>Separation models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">×</button></div>
+  <label for="modelKey">Model</label>
+  <select id="modelKey"></select>
+  <small id="modelInfo"></small>
+  <details id="stemDetails"><summary>Output stems</summary><small id="stemNames"></small></details>
+  <label for="device">Run on</label>
+  <select id="device"></select>
+  <div class="line modelActions"><small id="loadStatus" role="status"></small><span class="space"></span><button id="release">Unload</button><button id="prepare">Load model</button></div>
+  <div class="memoryBox"><small>GPU memory · All applications</small><div class="line"><small id="gpuName">GPU memory</small><span class="space"></span><small id="gpuValue"></small></div><progress id="vram" max="1" value="0"></progress></div>
+  <small id="modelWarning"></small>
+  <small id="modelPath"></small>
+</dialog>
 <dialog id="library">
  <div class="line"><strong>Open project</strong><span class="space"></span><button aria-label="Dismiss" id="dismiss">×</button></div>
  <input type="search" id="search" placeholder="Find a project" aria-label="Find a project">

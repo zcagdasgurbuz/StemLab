@@ -18,7 +18,7 @@ The launcher prefers the virtual environment, then tries the existing ComfyUI Ea
 
 The collapsible sidebar holds New project, Open project and Close project. Recent projects lists up to eight sessions. Open project searches the full library. A prototype session appears under its own name. Opening it for the first time copies its WAVs into managed storage and leaves the old files intact.
 
-In **Open project**, choose **Delete** and confirm to move a project to Trash. Use the **Trash** tab to restore it. Audio, track order, mix and project name are retained. Open a legacy session once before moving it to Trash.
+In **Storage → Projects**, choose **Move to Trash** and confirm. Restore it in Storage or in **Open project → Trash**. Audio, track order, mix and project name are retained. Open a legacy session once before moving it to Trash.
 
 Close project saves edits, releases playback and returns to the project screen. Exiting the app with a project open restores it paused at the next launch. Explicitly closing the project leaves the project screen open on restart.
 

@@ -195,7 +195,7 @@ function projectList(target:string, projects:Project[]){
       ;(el('library') as HTMLDialogElement).close()
       if(project.id!==session.project)openSession('open',project.id)
     }
-    if(target!=='results'||project.legacy){
+    if(target!=='results'||!inTrash){
       container.append(button)
       continue
     }
@@ -203,22 +203,11 @@ function projectList(target:string, projects:Project[]){
     row.className='projectRow'
     const action=document.createElement('button')
     action.className='projectAction'
-    if(inTrash){
-      action.textContent='Restore'
-      action.onclick=()=>openSession('restore',project.id)
-      row.append(name,action)
-    }else{
-      action.classList.add('deleteProject')
-      action.textContent='Delete'
-      action.setAttribute('aria-label','Delete '+project.name)
-      action.onclick=()=>{
-        const dialog=el('confirmTrash') as HTMLDialogElement
-        text('trashName',project.name)
-        el('trashProject').onclick=()=>{dialog.close();openSession('trash',project.id)}
-        dialog.showModal()
-      }
-      row.append(button,action)
-    }
+    action.textContent='Restore'
+    action.setAttribute('aria-label','Restore '+project.name)
+    action.onclick=()=>openSession('restore',project.id)
+    name.title=project.name
+    row.append(name,action)
     container.append(row)
   }
 }
@@ -652,7 +641,7 @@ window.addEventListener('pywebviewready',()=>{
     const list=inTrash?session.trash:session.projects
     projectList('results',list.filter(p=>p.name.toLowerCase().includes(term)))
     text('libraryNote',inTrash?'Trashed projects keep their audio and project names.':
-      list.some(p=>p.legacy)?'Open older sessions once to enable deletion.':'')
+      list.some(p=>p.legacy)?'Open older sessions once to manage them in Storage.':'')
   }
   function switchList(trash:boolean){
     inTrash=trash

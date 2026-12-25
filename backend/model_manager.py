@@ -6,30 +6,23 @@ import subprocess
 import sys
 from threading import Lock, Thread
 
-from model_registry import discover, runtime_path
+from model_registry import discover, DOWNLOADS, INTERSECT
 
 
-def devices():
-    choices = {}
+LABELS = {"dml": "GPU · DirectML", "cuda": "GPU · CUDA", "cpu": "CPU",
+          "shared": "GPU · DirectML (INTERSECT bundle)"}
+
+
+def diagnostics():
     try:
-        import onnxruntime as ort
-        providers = ort.get_available_providers()
-    except (ImportError, OSError):
-        providers = []
-    for name, key, label in [
-        ("DmlExecutionProvider", "dml", "GPU · DirectML"),
-        ("CUDAExecutionProvider", "cuda", "GPU · CUDA"),
-        ("CPUExecutionProvider", "cpu", "CPU"),
-    ]:
-        if name in providers:
-            choices[key] = label
-    try:
-        if "dml" not in choices:
-            runtime_path()
-            choices["shared"] = "GPU · DirectML (INTERSECT bundle)"
-    except RuntimeError:
-        pass
-    return choices
+        output = subprocess.check_output(
+            [sys.executable, "-X", "utf8", str(Path(__file__).with_name("runtime_probe.py"))],
+            timeout=25, creationflags=subprocess.CREATE_NO_WINDOW,
+            stderr=subprocess.DEVNULL, text=True, encoding="utf8")
+        return json.loads(output.strip().splitlines()[-1])
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return {"cpu": "Runtime check failed. Check installation, then refresh.",
+                "dml": "Not verified", "cuda": "Not verified"}
 
 
 def gpu_memory():
@@ -57,22 +50,59 @@ class ModelManager:
         self.choices = None
         self.closed = False
 
+        self.config = root / "model-folders.json"
+        try:
+            paths = json.loads(self.config.read_text(encoding="utf8"))
+            self.extra = [Path(p) for p in paths if isinstance(p,str) and Path(p).is_absolute()]
+        except (OSError, ValueError, TypeError):
+            self.extra = []
+        self.checks = {}
+
+    def folder(self, path=None, remove=None):
+        with self.lock:
+            if self.worker:
+                raise RuntimeError("Unload the model before changing folders.")
+            folders = self.extra.copy()
+            if remove is not None:
+                if remove not in range(len(folders)):
+                    raise ValueError("Folder not found")
+                folders.pop(remove)
+            elif path:
+                selected = Path(path).resolve()
+                if not selected.is_dir():
+                    raise ValueError("Folder unavailable")
+                if selected not in [self.local, INTERSECT / "models", *folders]:
+                    folders.append(selected)
+            tmp = self.config.with_suffix(".tmp")
+            tmp.write_text(json.dumps(list(map(str,folders))),encoding="utf8")
+            tmp.replace(self.config)
+            self.extra = folders
+
     def catalog(self):
-        items, warnings = discover(self.local)
-        self.choices = devices()
-        return dict(models=[{k:v for k,v in item.items() if k not in ("path", "record")}
-                            for item in items.values()], warnings=warnings,
-                    devices=self.choices, folder=str(self.local))
+        items, warnings = discover(self.local, extra=self.extra)
+        if not self.worker or not self.checks:
+            self.checks = diagnostics()
+        self.choices = {k:v for k,v in LABELS.items() if self.checks.get(k)=="Ready"}
+        models = [dict(id=m["id"], name=m["name"], source=m["source"], stems=m["stems"],
+                       size=m["size"], location=str(m["path"])) for m in items.values()]
+        downloads = [dict(id=r["model_id"], name=r["name"], file=r["artifacts"]["release_asset_name"],
+                          size=r["artifacts"]["release_asset_bytes"]) for r in DOWNLOADS]
+        shared = INTERSECT / "models"
+        return dict(models=models, warnings=warnings, devices=self.choices,
+                    checks=[dict(name=LABELS[k], result=v) for k,v in self.checks.items()],
+                    folder=str(self.local), extra=list(map(str,self.extra)),
+                    shared=str(shared) if shared.is_dir() else None, downloads=downloads)
 
     def start(self, key, device):
         with self.lock:
             if self.closed or self.worker:
                 raise RuntimeError("Unload the current model first.")
-            if device not in (self.choices or {}) or key not in discover(self.local)[0]:
+            item = discover(self.local, extra=self.extra)[0].get(key)
+            if device not in (self.choices or {}) or not item:
                 raise ValueError("Refresh the model list and choose a valid model and device.")
             worker = subprocess.Popen(
                 [sys.executable, "-X", "utf8", str(Path(__file__).with_name("model_worker.py")),
-                 str(self.local), key, device], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                 str(item["path"].parent), key, device], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, encoding="utf8",
                 creationflags=subprocess.CREATE_NO_WINDOW)
             self.worker = worker

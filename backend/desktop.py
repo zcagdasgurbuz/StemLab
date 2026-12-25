@@ -13,6 +13,7 @@ import webview
 from mixer import Mixer, RATE, Track
 from storage import Library
 from model_manager import ModelManager, gpu_memory
+from model_registry import DOWNLOADS
 
 
 class Bridge:
@@ -145,6 +146,28 @@ class Bridge:
 
     def model_catalog(self):
         return self._models.catalog()
+
+    def model_folder(self, index):
+        if index is None:
+            selection = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+            if selection:
+                self._models.folder(path=selection[0])
+        else:
+            self._models.folder(remove=index)
+
+    def model_link(self, key):
+        links = {r["model_id"]:r["artifacts"]["release_asset_url"] for r in DOWNLOADS}
+        links.update(runtime="https://onnxruntime.ai/docs/install/",
+                     cuda="https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html",
+                     python="https://www.python.org/downloads/windows/")
+        if key == "folder":
+            os.startfile(str(self._models.local))
+        elif key in links:
+            import webbrowser
+            if not webbrowser.open(links[key]):
+                raise RuntimeError("Could not launch the default browser.")
+        else:
+            raise ValueError("Unknown setup link")
 
     def model_load(self, key, device):
         self._models.start(key, device)

@@ -2,6 +2,8 @@ type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Session = { project:string|null, projects:{id:string,name:string}[], buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,peaks:number[]}[] }
 type State = { playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 interface Bridge {
+  model_folder(index:number|null):Promise<void>
+  model_link(key:string):Promise<void>
   model_catalog():Promise<Catalog>
   model_load(key:string, device:string):Promise<void>
   model_unload():Promise<void>

@@ -29,6 +29,12 @@
 </aside>
 <dialog id="modelPanel">
   <div class="line"><strong>Separation models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">×</button></div>
+  <div id="modelTabs" class="line">
+    <button data-view="libraryView" aria-pressed="true">Models</button>
+    <button data-view="foldersView">Folders</button>
+    <button data-view="setupView">Setup</button>
+  </div>
+  <div id="libraryView">
   <label for="modelKey">Model</label>
   <select id="modelKey"></select>
   <small id="modelInfo"></small>
@@ -37,8 +43,37 @@
   <select id="device"></select>
   <div class="line modelActions"><small id="loadStatus" role="status"></small><span class="space"></span><button id="release">Unload</button><button id="prepare">Load model</button></div>
   <div class="memoryBox"><small>GPU memory · All applications</small><div class="line"><small id="gpuName">GPU memory</small><span class="space"></span><small id="gpuValue"></small></div><progress id="vram" max="1" value="0"></progress></div>
-  <small id="modelWarning"></small>
   <small id="modelPath"></small>
+  <button id="setupPrompt" hidden>View setup instructions</button>
+  </div>
+  <div id="foldersView" hidden>
+    <div class="line"><b>Model folders</b><button id="addFolder">＋ Add folder</button></div>
+    <p>StemLab reads models in place. Removing a folder only stops scanning it.</p>
+    <div id="folders"></div>
+    <small id="folderHint"></small>
+  </div>
+  <div id="setupView" hidden>
+    <b>Runtime checks</b>
+    <div id="checks"></div>
+    <p id="runtimeHelp"></p>
+    <details id="instructions">
+      <summary>Install CPU and DirectML support</summary>
+      <p>Close StemLab. In PowerShell, open the StemLab source folder. With 64-bit Python 3.12 installed, run these commands in a clean project environment.</p>
+      <pre>py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\StemLab.cmd</pre>
+      <p>The project requirements include CPU and DirectML. Use one ONNX Runtime package per environment. CUDA requires a separate compatible setup. Restart StemLab and click Refresh.</p>
+      <div class="line guides"><button data-link="python">Python</button><button data-link="runtime">ONNX Runtime</button><button data-link="cuda">CUDA guide</button></div>
+    </details>
+    <b>Install a model</b>
+    <p>1. Choose an ONNX download below. It opens in your browser.</p>
+    <div id="downloads"></div>
+    <p>2. Keep the filename unchanged. Move the file to the local models folder or add its directory in Folders.</p>
+    <button data-link="folder">Open local models folder</button>
+    <p>3. Click Refresh, choose the model and device, then Load model. StemLab checks the file checksum when it loads.</p>
+    <small>Other compatible models need a JSON manifest beside the ONNX file.</small>
+  </div>
+  <small id="modelWarning" role="alert"></small>
 </dialog>
 <dialog id="library">
  <div class="line"><strong>Open project</strong><span class="space"></span><button aria-label="Dismiss" id="dismiss">×</button></div>

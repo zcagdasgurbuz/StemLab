@@ -5,7 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from model_registry import discover
+from model_registry import discover, DOWNLOADS
+from model_manager import ModelManager
 
 
 class RegistryTest(unittest.TestCase):
@@ -28,6 +29,37 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(warnings, [])
         self.assertEqual(items["new-model"]["stems"], ["bass", "piano"])
         self.assertEqual(items["new-model"]["source"], "Local")
+
+    def test_folders_survive_restart_and_removal_preserves_files(self):
+        manager = ModelManager(self.local)
+        folder = self.local / "user audio models"
+        folder.mkdir()
+        model = folder / "example.onnx"
+        model.touch()
+        (folder / "description.json").write_text(json.dumps(self.model))
+        manager.folder(path=folder)
+        manager.folder(path=folder)
+        other = ModelManager(self.local)
+        self.assertEqual(other.extra, [folder.resolve()])
+        items, warnings = discover(manager.local, self.shared, other.extra)
+        self.assertFalse(warnings)
+        self.assertEqual(items["new-model"]["path"],model.resolve())
+        other.folder(remove=0)
+        self.assertEqual(ModelManager(self.local).extra, [])
+        self.assertTrue(model.is_file())
+
+    def test_known_download_needs_no_sidecar(self):
+        record = DOWNLOADS[0]
+        (self.local/record["artifacts"]["release_asset_name"]).touch()
+        items, warnings = discover(self.local, self.shared)
+        self.assertFalse(warnings)
+        self.assertEqual(items[record["model_id"]]["source"], "Local")
+
+    def test_unavailable_folder_and_unrecognized_file(self):
+        (self.local/"unknown.onnx").touch()
+        items, warnings = discover(self.local, self.shared, [self.local/"gone"])
+        self.assertEqual(len(warnings),2)
+        self.assertFalse(items)
 
     def test_missing_or_unsupported(self):
         self.model["runtime"]["kind"] = "spectral"

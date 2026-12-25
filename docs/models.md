@@ -4,6 +4,29 @@ Open Models in the sidebar. Choose a model and device, then Load model. Only one
 
 Loaded means session initialization completed. The first inference can allocate additional device memory and take longer. The monitor uses nvidia-smi and shows total usage on the first NVIDIA card, including other applications. It cannot attribute memory to a single job.
 
+## Download and install
+
+1. Open **Models → Setup**. If the model already appears in Models, skip downloading it. The two built-in download buttons open the published ONNX assets in your browser. They do not install software.
+2. Choose [BS RoFormer SW, six stems](https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.2/bs_roformer_sw_6stem_dml.onnx) or [MVSep Mega 53](https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.0/mvsep_mega_53.onnx). Keep the exact filename. These two releases have built-in metadata, so no additional JSON is necessary.
+3. Use **Open local models folder** and move the file there, or choose **Folders → Add folder** and select the directory containing the ONNX file. Prefer a dedicated model folder. Scanning excludes subdirectories.
+4. Refresh, select a device, and click **Load model**. A checksum mismatch blocks loading. Check the release, filename and download completeness if that happens.
+
+Additional directories are saved in model-folders.json in the library. Removing an entry stops scanning that location. Files remain in place. Unload before editing the list.
+
+## Runtime checks and installation
+
+Opening Models or refreshing it while unloaded starts a short isolated ONNX calculation. Setup reports each tested provider. Ready confirms that the test ran. A real model can still fail for other reasons such as memory or unsupported operators. Missing optional providers can be ignored when your preferred one works.
+
+For standalone CPU and Windows DirectML support, close StemLab, install [64-bit Python 3.12](https://www.python.org/downloads/windows/) and use PowerShell from the StemLab checkout with a clean project environment. Keep the existing ComfyUI environment separate.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\StemLab.cmd
+```
+
+Recheck **Models → Setup**. For other environments see [ONNX Runtime installation](https://onnxruntime.ai/docs/install/) and [CUDA compatibility](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html).
+
 ## Runtime choices
 
 The Python worker uses the ONNX Runtime package in the active interpreter. The Windows requirements select onnxruntime-directml, which includes CPU support. Install a single ONNX Runtime variant in the project virtual environment. CUDA is an alternative if its provider and compatible NVIDIA libraries are installed.
@@ -12,9 +35,9 @@ If Python lacks DirectML, a separately labeled optional GPU choice uses the alre
 
 ## Discovery
 
-StemLab reads the INTERSECT catalog under %APPDATA%\INTERSECT\models and the models folder under the selected StemLab library. No downloads happen during discovery. Refresh rescans these folders. Models absent from disk are skipped. The first installed entry for an ID wins, with INTERSECT entries scanned first.
+StemLab reads the INTERSECT catalog under %APPDATA%\INTERSECT\models and the models folder under the selected StemLab library, followed by any additional folders. No downloads happen during discovery. Refresh rescans these folders. Models absent from disk are skipped. The first installed entry for an ID wins, with INTERSECT entries scanned first.
 
-For an independent model, place a trusted ONNX file and a JSON manifest in the local models folder. Use a unique ID. The manifest can be a single record or an INTERSECT-style object with a models array. Replace the example digest with the file's actual lowercase SHA-256 value and set all dimensions and names to match the export.
+For any other independent model, place a trusted ONNX file and a JSON manifest in the local models folder. Use a unique ID. The manifest can be a single record or an INTERSECT-style object with a models array. Replace the example digest with the file's actual lowercase SHA-256 value and set all dimensions and names to match the export.
 
 ```json
 {

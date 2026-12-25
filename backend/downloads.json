@@ -1,0 +1,125 @@
+[
+  {
+    "model_id": "bs-roformer-sw-6stem",
+    "name": "BS RoFormer SW by jarredou",
+    "license": "MIT",
+    "attribution": "jarredou",
+    "runtime": {
+      "kind": "waveform",
+      "engine": "onnxruntime",
+      "input_name": "audio",
+      "output_name": "stems",
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "stems": [
+        "bass",
+        "drums",
+        "other",
+        "vocals",
+        "guitar",
+        "piano"
+      ],
+      "chunk_size_samples": 131072,
+      "recommended_overlap_ratio": 0.5
+    },
+    "artifacts": {
+      "release_asset_name": "bs_roformer_sw_6stem_dml.onnx",
+      "release_asset_url": "https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.2/bs_roformer_sw_6stem_dml.onnx",
+      "release_asset_bytes": 756271929,
+      "sha256": {
+        "onnx": "4ceeb595ba701e2ac2bda758c5333ed9736e27644259aa4d77f924aceead26ac"
+      }
+    }
+  },
+  {
+    "model_id": "mvsep-mega-53",
+    "name": "MVSep Mega 53",
+    "license": "MIT",
+    "attribution": "ZFTurbo / MVSep",
+    "runtime": {
+      "kind": "waveform",
+      "engine": "onnxruntime",
+      "input_name": "audio",
+      "output_name": "stems",
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "stems": [
+        "accordion",
+        "acoustic-guitar",
+        "back-vocal",
+        "banjo",
+        "bass",
+        "bassoon",
+        "bells",
+        "bowed_strings",
+        "brass",
+        "cello",
+        "clarinet",
+        "congas",
+        "digital-piano",
+        "dobro",
+        "double-bass",
+        "drums",
+        "electric-guitar",
+        "flute",
+        "french-horn",
+        "glockenspiel",
+        "guitar",
+        "harmonica",
+        "harp",
+        "harpsichord",
+        "hh",
+        "keys",
+        "kick",
+        "lead-vocal",
+        "mandolin",
+        "marimba",
+        "oboe",
+        "organ",
+        "percussion",
+        "piano",
+        "saxophone",
+        "sitar",
+        "snare",
+        "strings",
+        "synth",
+        "tambourine",
+        "timpani",
+        "toms",
+        "triangle",
+        "trombone",
+        "trumpet",
+        "tuba",
+        "ukulele",
+        "viola",
+        "violin",
+        "vocal",
+        "wind",
+        "wind-chimes",
+        "woodwind"
+      ],
+      "chunk_size_samples": 131072,
+      "recommended_overlap_ratio": 0.5,
+      "stem_groups": [
+        "Vocals",
+        "Drums",
+        "Percussion",
+        "Bass",
+        "Guitars & Plucked",
+        "Keys",
+        "Synth",
+        "Strings",
+        "Brass",
+        "Woodwinds"
+      ]
+    },
+    "artifacts": {
+      "release_asset_name": "mvsep_mega_53.onnx",
+      "release_asset_url": "https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.0/mvsep_mega_53.onnx",
+      "release_asset_bytes": 1415950413,
+      "sha256": {
+        "onnx": "d3b1c838303a44cffdb7358c536ec99ebf8ded1f1c34075144c413839b40101a"
+      }
+    }
+  }
+]

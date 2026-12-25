@@ -35,13 +35,31 @@ def parse_model(record, folder, source):
                 stems=stems, size=path.stat().st_size, path=path, record=record)
 
 
-def discover(local, shared=None):
+DOWNLOADS = json.loads(Path(__file__).with_name("downloads.json").read_text(encoding="utf8"))
+
+
+def discover(local, shared=None, extra=()):
     shared = shared or INTERSECT / "models"
     found, warnings = {}, []
-    for folder, source in [(shared, "INTERSECT"), (local, "Local")]:
+    folders = [(shared, "INTERSECT"), (local, "Local")]
+    folders.extend((folder, folder.name) for folder in extra)
+    for folder, source in folders:
+        if not folder.is_dir():
+            if folder in extra:
+                warnings.append(f"Folder unavailable: {folder}")
+            continue
+        known = {r["artifacts"]["release_asset_name"] for r in DOWNLOADS}
+        for item in DOWNLOADS:
+            model = parse_model(item, folder, source)
+            if model:
+                found.setdefault(model["id"], model)
         for manifest in sorted(folder.glob("*.json"), reverse=True):
             try:
+                if manifest.stat().st_size > 2_000_000:
+                    continue
                 data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+                if not isinstance(data, dict) or not ("models" in data or "model_id" in data):
+                    continue
                 records = data.get("models", [data])
                 if not isinstance(records, list):
                     raise ValueError("Expected a list of models")
@@ -50,11 +68,18 @@ def discover(local, shared=None):
                 continue
             for record in records:
                 try:
+                    if isinstance(record,dict) and isinstance(record.get("artifacts"),dict):
+                        filename = record["artifacts"].get("release_asset_name")
+                        if isinstance(filename,str):
+                            known.add(filename)
                     item = parse_model(record, folder, source)
                     if item:
                         found.setdefault(item["id"], item)
                 except (OSError, KeyError, TypeError, ValueError) as exc:
                     warnings.append(f"{manifest.name}: {exc}")
+        for path in folder.glob("*.onnx"):
+            if path.name not in known:
+                warnings.append(f"{path.name} needs a matching JSON manifest.")
     return found, warnings
 
 

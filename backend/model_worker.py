@@ -48,7 +48,7 @@ def load(item, device):
 if __name__ == "__main__":
     try:
         folder, key, device = sys.argv[1:]
-        item = discover(Path(folder))[0][key]
+        item = discover(Path(folder), shared=Path(folder))[0][key]
         infer = load(item, device)
         print(json.dumps({"ready": True}), flush=True)
         sys.stdin.readline()

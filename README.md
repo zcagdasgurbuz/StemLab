@@ -14,12 +14,15 @@ The tab uses the song grid or independent track timing. Check the meter and temp
 
 ## Run on Windows
 
-Use Python 3.12, Node 24, and WebView2. In PowerShell from the repository root run
+Double-click **StemLab.exe** to open the desktop app without a terminal. Startup diagnostics go to `Cache\launcher.log`. The original **StemLab.cmd** remains available for console debugging.
+
+For a fresh checkout, use Python 3.12, Node 24, and WebView2. In PowerShell from the repository root run
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\StemLab.cmd
+.\Build-Launcher.ps1
+.\StemLab.exe
 ```
 
 The launcher prefers the virtual environment, then tries the existing ComfyUI Easy Install interpreter under Documents, then Python on PATH. It installs nothing. The current TypeScript view uses Node to strip types at launch. React and Vite are deferred until packages are available.

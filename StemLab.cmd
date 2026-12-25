@@ -11,5 +11,5 @@ if "%~1"=="--build-only" exit /b 0
 if not errorlevel 1 exit /b 0
 :fail
 echo Check the prerequisites in README.md.
-pause
+if not defined STEMLAB_NO_PAUSE pause
 exit /b 1

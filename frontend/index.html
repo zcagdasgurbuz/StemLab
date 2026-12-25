@@ -17,7 +17,7 @@
 </aside>
 <dialog id="storagePanel" aria-labelledby="storageTitle">
   <div class="line"><strong id="storageTitle">Storage</strong><span class="space"></span>
-    <button id="storageRefresh">Refresh</button><button id="storageDone">Done</button></div>
+    <button id="storageRefresh">Refresh</button><button id="storageDone">Close</button></div>
   <p id="storageMessage" role="status"></p>
   <div id="usageBody" hidden>
     <div class="usageHeadline"><b id="totalSize"></b> managed storage</div>
@@ -49,7 +49,7 @@
 </dialog>
 <dialog id="scoreDialog" aria-labelledby="scoreTitle">
   <div class="line"><strong id="scoreTitle">Export Guitar Pro 5</strong><span class="space"></span><button id="scoreClose">Close</button></div>
-  <p>Expand a mixed track to choose instruments. Run Notes analysis to include more tracks.</p>
+  <p>Single-instrument changes save to the track immediately. Expand a mix to choose parts. Run Notes analysis to include more tracks.</p>
   <div class="line" id="scoreTime"><label for="scoreClock">Timing</label><select id="scoreClock"></select><small id="scoreGridInfo"></small></div>
   <div class="scoreRow scoreHeader"><label><input type="checkbox" id="scoreAll"> Track</label><span>Instrument</span><span>Tuning</span><span>Capo</span></div>
   <div id="scoreRows"></div>
@@ -93,7 +93,7 @@
   </form>
 </dialog>
 <dialog id="preferences">
-  <div class="line"><strong>Settings</strong><span class="space"></span><button id="doneSettings">Done</button></div>
+  <div class="line"><strong>Settings</strong><span class="space"></span><button id="doneSettings">Close</button></div>
   <div class="preferences">
    <label for="buffer">Audio buffer</label>
   <select id="buffer" aria-label="Output buffer in frames">
@@ -116,7 +116,7 @@
   </div>
 </dialog>
 <dialog id="modelPanel">
-  <div class="line"><strong id="processHeading">Audio models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">×</button></div>
+  <div class="line"><strong id="processHeading">Audio models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">Close</button></div>
   <div id="sourceCard" hidden>
     <small id="sourceType"></small>
     <b id="sourceName"></b>
@@ -128,6 +128,7 @@
     <button data-view="foldersView">Folders</button>
     <button data-view="setupView">Setup</button>
   </div>
+  <div id="scanStatus" role="status" hidden><progress></progress> Checking models and devices...</div>
   <div id="libraryView">
   <label for="category">Category</label>
   <select id="category"></select>
@@ -148,10 +149,11 @@
     <input id="findStem" type="search" placeholder="Filter instruments" aria-label="Filter instruments">
     <div id="choices"></div>
     </div>
-    <div class="line"><small id="resultHint">Outputs replace the source in playback.</small><span class="space"></span><button id="splitStart" disabled>Process</button></div>
+
   </div>
   <div class="memoryBox"><small>GPU memory · All applications</small><div class="line"><small id="gpuName">GPU memory</small><span class="space"></span><small id="gpuValue"></small></div><progress id="vram" max="1" value="0"></progress></div>
   <small id="modelPath"></small>
+  <div class="line" id="processFooter"><small id="resultHint">Outputs replace the source in playback.</small><span class="space"></span><button id="splitStart" disabled>Process</button></div>
   <button id="setupPrompt" hidden>View setup instructions</button>
   </div>
   <div id="availableView" hidden>
@@ -202,7 +204,7 @@
   <small id="modelWarning" role="alert"></small>
 </dialog>
 <dialog id="library">
- <div class="line"><strong>Open project</strong><span class="space"></span><button aria-label="Dismiss" id="dismiss">×</button></div>
+ <div class="line"><strong>Open project</strong><span class="space"></span><button id="dismiss">Close</button></div>
  <div id="projectTabs" class="line"><button id="activeProjects" aria-pressed="true">Projects</button><button id="deletedProjects" aria-pressed="false">Trash</button></div>
  <input type="search" id="search" placeholder="Find a project" aria-label="Find a project">
  <div id="results"></div>
@@ -241,6 +243,7 @@
  <div id="quick"></div>
 </div>
 <div id="workspace" hidden>
+<div id="workControls">
 <section id="tools">
   <button id="home" aria-label="Return to start" title="Return to start (Home)">❙◀</button>
   <button id="play" aria-label="Play or pause" title="Play or pause (Space)">▶</button>
@@ -251,28 +254,42 @@
   <small id="selection"></small>
   <button id="merge" hidden>Merge</button>
   <button id="separate" disabled>Process</button>
-  <button id="export" title="Export a mix or selection. Ctrl-click tracks to select more than one.">Export</button>
+  <button id="exportMenuButton" popovertarget="exportMenu" aria-label="Export options">Export &#9662;</button>
+  <div id="exportMenu" popover>
+    <button id="export">Audio mix or tracks</button>
+    <button id="saveTab" hidden>Guitar tab (.gp5)</button>
+    <button id="scoreExport" hidden>Multitrack score (.gp5)</button>
+  </div>
 </section>
-<div class="line" id="musicBar" hidden>
+<div id="musicBar" hidden>
+  <div class="line viewRow">
+    <div id="views" role="group" aria-label="Workspace">
+      <button id="mixerToggle" aria-pressed="true">Mixer</button>
+      <button id="sheetToggle" aria-pressed="false">Chord sheet</button>
+      <button id="tabToggle" aria-pressed="false">Guitar tab</button>
+    </div>
+    <span class="space"></span><span id="liveHarmony"></span>
+    <div class="line" id="layers">
+      <button id="beatsToggle" aria-pressed="true">Grid</button>
+      <button id="chordsToggle" aria-pressed="true">Chords</button>
+      <button id="notesToggle" aria-pressed="true">Notes</button>
+    </div>
+  </div>
+  <div class="line analysisRow">
   <button id="analyze">Analyze</button>
-  <select id="musicSource" aria-label="Display analysis for"></select>
+  <select id="musicSource" aria-label="Current track"></select>
+  <select id="trackInstrument" aria-label="Track instrument" title="Instrument for analysis and notation"></select>
   <select id="chordMode" aria-label="Chord interpretation" hidden>
     <option value="detailed">Hybrid · Detailed</option>
     <option value="standard">Hybrid · Standard</option>
     <option value="basic">Hybrid · Basic</option>
     <option value="original">Original chords</option>
   </select>
-  <span id="musicSummary"></span><span id="liveHarmony"></span><span class="space"></span>
-  <button id="scoreExport" hidden>Multitrack GP5</button>
-  <button id="sheetToggle" hidden aria-pressed="false">Chord sheet</button>
-  <button id="beatsToggle" aria-pressed="true">Grid</button>
-  <button id="chordsToggle" aria-pressed="true">Chords</button>
-  <button id="notesToggle" aria-pressed="true">Notes</button>
+  <span id="musicSummary"></span>
+  </div>
 </div>
-<div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
-<div id="sheetPanel" hidden>
+<div id="sheetControls" hidden>
   <div class="line" id="sheetHead"><strong id="sheetTitle">Chord sheet</strong><small id="sheetTiming"></small><select id="sheetInstrument" aria-label="Filter notes by instrument" hidden></select><span class="space"></span>
-    <button id="tabToggle" aria-pressed="false" hidden>Guitar tab</button>
     <button id="prevChord">Previous chord</button><button id="nextChord">Next chord</button>
     <label><input type="checkbox" id="followChord" checked> Follow</label>
   </div>
@@ -280,8 +297,11 @@
     <label>Tuning <select id="tabTuning"></select></label>
     <label>Capo <select id="tabCapo"></select></label>
     <small id="tabInfo" role="status"></small><span class="space"></span>
-    <button class="on" id="saveTab">Export GP5</button>
   </div>
+</div>
+</div>
+<div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
+<div id="sheetPanel" hidden>
   <div id="sheetBars"></div>
 </div>
 <div id="desk">

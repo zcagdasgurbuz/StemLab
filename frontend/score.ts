@@ -87,12 +87,23 @@ function scoreSources(tracks:Session['tracks'],map:AnalysisMap,selected=new Set<
       groups.get(tag)!.push(note)
     }
     const parts=Array.from(groups,([tag,notes])=>{
-      const instrument=guessInstrument(track.name,tag)
+      const instrument=groups.size===1&&track.instrument&&Object.hasOwn(scorePrograms,track.instrument)
+        ?track.instrument:guessInstrument(track.name,tag)
       const name=groups.size>1?instrumentName(instrument)+' - '+track.name:track.name
       return {name,notes,instrument,id:track.id}
     })
     return {name:track.name,id:track.id,parts,checked:candidates.has(track.id)&&!parents.has(track.id)}
   })
+}
+
+function assignInstrument(track:Session['tracks'][number],value:string){
+  const project=session.project!
+  command(async()=>{
+    await api.set_instrument(project,track.id,value)
+    const current=session.project===project&&session.tracks.find(t=>t.id===track.id)
+    if(current)current.instrument=value
+  })
+  return queue.then(()=>{if(session.project===project)draw()})
 }
 
 function bindScoreExport(){
@@ -152,7 +163,16 @@ function bindScoreExport(){
         notation.hidden=!tuning.hidden
         notation.textContent=kind==='drums'?'Percussion':'Standard notation'
       }
-      instrument.onchange=configure
+      instrument.onchange=async()=>{
+        configure()
+        if(nested)return
+        const track=session.tracks.find(t=>t.id===part.id)!
+        instrument.disabled=true
+        await assignInstrument(track,instrument.value)
+        instrument.value=track.instrument||part.instrument
+        configure()
+        instrument.disabled=false
+      }
       configure()
       if(!el('sheetPanel').hidden&&!el('tabTools').hidden&&part.id===(el('musicSource') as HTMLSelectElement).value&&presets===tunings){
         tuning.value=(el('tabTuning') as HTMLSelectElement).value

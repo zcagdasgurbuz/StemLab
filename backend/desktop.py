@@ -133,7 +133,7 @@ class Bridge:
         self._key, self._ids = key, [r["id"] for r in rows]
         return dict(project=key, analysis=analysis.view(lib.db, key), **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
                     length=self._mixer.length, rate=RATE, settings=settings,
-                    tracks=[dict(id=k, name=t.name, color=r["color"], kind=r["kind"], parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
+                    tracks=[dict(id=k, name=t.name, instrument=r["instrument"], color=r["color"], kind=r["kind"], parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
                             for k,t,r in zip(self._ids, tracks, rows)])
 
     def startup(self):
@@ -177,6 +177,13 @@ class Bridge:
         indices = [self._ids.index(k) for k in ids]
         return ([self._mixer.tracks[i] for i in indices],
                 [self._mixer.settings[i] for i in indices])
+
+    def set_instrument(self, key, track, instrument):
+        if instrument == "auto" or instrument not in (*analysis.transcription.INSTRUMENTS, "harmonica", ""):
+            raise ValueError("Invalid instrument.")
+        with self._commands:
+            self._selection(key, [track])
+            self._library.set_instrument(track, instrument)
 
     def track_edit(self, key, ids, action, name, color, levels):
         with self._commands:

@@ -8,6 +8,7 @@ function noteName(n:TimedLabel){
 }
 type AnalysisMap=Record<string,{neural?:boolean,instrument?:string,variant?:string,tasks:string[],overrides:Overrides,reference:boolean,independent?:boolean,
   result:Overrides & {repaired?:boolean,notes?:TimedLabel[],chords?:TimedLabel[],beats?:number[],downbeats?:number[],spectralKey?:string,device?:string,noteDevice?:string}}>
+let syncMusicTrack=()=>false
 let updateMusicSelection=()=>{},drawMusic=()=>{},musicPosition=(_seconds:number)=>{}
 
 // Beat boundaries use source seconds. Keep performed chord times for seeking.
@@ -81,13 +82,14 @@ function playingAttacks(events:Attack[],t:number){
   return result
 }
 
-function sheetTarget(map:AnalysisMap,selected:string,current:string){
-  const result=map[selected]?.result
-  return result?.notes?.length||result?.chords?.length?selected:current
+function availableViews(chords:TimedLabel[],notes:TimedLabel[]){
+  return {sheet:!!(chords.length||notes.length),tab:notes.some(n=>n[3]!=='drums')}
 }
 
 let cancelAnalysis:()=>Promise<void>
 function bindAnalysis(){
+  const controls=el('workControls')
+  new ResizeObserver(()=>document.querySelector('main')!.style.setProperty('--controls-height',controls.offsetHeight+'px')).observe(controls)
   const dialog=el('analysisPanel') as HTMLDialogElement
   const source=el('musicSource') as HTMLSelectElement
   const chordMode=el('chordMode') as HTMLSelectElement
@@ -109,9 +111,20 @@ function bindAnalysis(){
   tuning.onchange=capo.onchange=draw
   const tabToggle=el('tabToggle'),saveTab=el('saveTab') as HTMLButtonElement
   let tabScore:TabScore|null=null,saving=false
-  tabToggle.onclick=()=>{
-    tabToggle.setAttribute('aria-pressed',String(!enabled('tab')))
-    draw()
+  const assigned=el('trackInstrument') as HTMLSelectElement
+  assigned.add(new Option('Auto instrument',''))
+  for(const id of Object.keys(scorePrograms))assigned.add(new Option(id==='voice'?'Vocals':instrumentName(id),id))
+  assigned.onchange=async()=>{
+    const target=session.tracks.find(t=>t.id===source.value)
+    if(!target)return
+    assigned.disabled=true
+    await assignInstrument(target,assigned.value)
+    assigned.disabled=false
+  }
+  syncMusicTrack=()=>{
+    if(source.value===selectedId&&assigned.dataset.multi===String(selection.size>1))return false
+    source.value=selectedId
+    return true
   }
   saveTab.onclick=async()=>{
     if(!tabScore||saving)return
@@ -139,6 +152,11 @@ function bindAnalysis(){
       text('noteHint',problems[noteEngine.value]||hint)
       return
     }
+    const choice=session.tracks.find(t=>t.id===track.value)?.instrument
+    if(choice==='harmonica'&&useModel&&!problems[noteEngine.value]){
+      text('noteHint','MuScriptor has no harmonica preset. Auto-detect estimates the notes. GP5 uses your harmonica assignment for a single part.')
+      return
+    }
     text('noteHint',useModel?problems[noteEngine.value]||'Choose one instrument for an isolated stem. Use Auto-detect for a mix.':'Tracks one pitch at a time.')
   }
   noteEngine.onchange=tasks.notes.onchange=noteControls
@@ -147,7 +165,7 @@ function bindAnalysis(){
     const name=root+' '+mode
     key.add(new Option(name,name))
   }
-  let previous:AnalysisMap, time=0
+  let previous:AnalysisMap, previousTracks:Session['tracks'], time=0
   const pitch=(name:string)=>12*Number(name.slice(-1))+'C C# D D# E F F# G G# A A# B'.split(' ').indexOf(name.slice(0,-1))
   const enabled=(id:string)=>el(id+'Toggle').getAttribute('aria-pressed')==='true'
   function describe(m:Overrides){
@@ -170,26 +188,17 @@ function bindAnalysis(){
     const label=chord?'Chord '+chord:''
     if(el('liveHarmony').textContent!==label)text('liveHarmony',label)
   }
-  function updateSheetButton(){
-    const id=el('sheetPanel').hidden?sheetTarget(session.analysis,selectedId,source.value):source.value
-    const result=session.analysis[id]?.result
-    el('sheetToggle').hidden=!(result?.chords?.length||result?.notes?.length)
-    text('sheetToggle',(id===source.value?activeChords.length:result?.chords?.length)?'Chord sheet':'Note sheet')
-    return id
-  }
   updateMusicSelection=()=>{
     const map=session.analysis||{}
     el('musicBar').hidden=!session.length
     if(!session.length)el('chordRow').hidden=true
     if(!session.length||!Object.keys(map).length)setSheet(false)
-    if(previous!==map){
+    if(previous!==map||previousTracks!==session.tracks){
+      previousTracks=session.tracks
       previous=map
-      const old=source.value
-      const analyzed=session.tracks.filter(t=>map[t.id])
-      source.replaceChildren(...analyzed.map(t=>new Option((map[t.id].reference?'Song · ':'')+t.name,t.id)))
-      source.value=analyzed.find(t=>map[t.id].reference)?.id||analyzed.find(t=>t.id===old)?.id||analyzed[0]?.id||''
+      source.replaceChildren(...session.tracks.map(t=>new Option((map[t.id]?.reference?'Song - ':'')+t.name,t.id)))
+      source.value=selectedId
     }
-    updateSheetButton()
     el('scoreExport').hidden=!Object.values(map).some(entry=>entry.result.notes?.length)
     input('analyze').disabled=analyzing||separating||!session.length
     musicPosition(time)
@@ -213,7 +222,7 @@ function bindAnalysis(){
     const chords=hybridChords(raw,evidence,bars,ending,beat,chordMode.value)
     activeChords=chords
     const hasNotes=session.tracks.some(t=>map[t.id]?.result.notes?.length)
-    source.hidden=!entry
+    source.hidden=!session.tracks.length
     source.title=source.selectedOptions[0]?.text||''
     const allNotes=music.notes||[]
     const parts=Array.from(new Set(allNotes.map(n=>n[3]).filter((s):s is string=>!!s)))
@@ -223,9 +232,22 @@ function bindAnalysis(){
     filter.value=part
     filter.hidden=parts.length<2
     const notes=part?allNotes.filter(n=>n[3]===part):allNotes
-    const sheetReady=!!entry&&!!(chords.length||notes.length)
+    const views=availableViews(chords,notes)
+    const sheetReady=!!entry&&views.sheet
+    const currentTrack=session.tracks.find(t=>t.id===source.value)
+    assigned.dataset.multi=String(selection.size>1)
+    assigned.hidden=parts.length>1||!currentTrack||selection.size>1
+    assigned.value=currentTrack?.instrument||''
+    assigned.title='Instrument for '+(currentTrack?.name||'track')+' - saved automatically'
+    const canTab=views.tab
+    const sheetButton=el('sheetToggle') as HTMLButtonElement
+    sheetButton.disabled=!sheetReady
+    sheetButton.title=sheetReady?'View chords and notes':'Analyze chords or notes for this track first'
+    ;(tabToggle as HTMLButtonElement).disabled=!canTab
+    tabToggle.title=canTab?'Arrange pitched notes for guitar':'Analyze pitched notes for this track first'
+    if(!canTab&&enabled('tab'))switchViewState('sheet')
     const title=chords.length?'Chord sheet':'Note sheet'
-    updateSheetButton()
+
     text('sheetTitle',title)
     el('prevChord').hidden=el('nextChord').hidden=!chords.length
     if(!sheetReady&&!el('sheetPanel').hidden){setSheet(false);draw();return}
@@ -237,9 +259,9 @@ function bindAnalysis(){
     text('musicSummary',entry?(summary==='4/4'&&!music.bpm?(music.notes?.length?music.notes.length+' notes':'No clear estimate'):summary):'Find tempo, key, chords or notes')
     el('musicSummary').title=entry?'Estimates with manual settings applied. Meter is set manually.':''
     const grid=music.bpm&&enabled('beats')
+    saveTab.hidden=!sheet||!enabled('tab')
     if(sheet){
-      tabToggle.hidden=!notes.some(n=>n[3]!=='drums')
-      const tab=!tabToggle.hidden&&enabled('tab')
+      const tab=enabled('tab')
       el('tabTools').hidden=!tab
       el('sheetBars').classList.toggle('guitarTab',tab)
       tabScore=null
@@ -344,7 +366,8 @@ function bindAnalysis(){
   let activeNotes:HTMLElement[]=[]
   let noteAttacks:Attack[]=[]
   function setSheet(open:boolean){
-    el('sheetToggle').setAttribute('aria-pressed',String(open))
+    if(!open)switchViewState('mixer')
+    el('sheetControls').hidden=!open
     el('sheetPanel').hidden=!open
     el('liveHarmony').hidden=open
     el('desk').hidden=open
@@ -364,12 +387,17 @@ function bindAnalysis(){
   }
   el('prevChord').onclick=()=>jump(-1)
   el('nextChord').onclick=()=>jump(1)
-  el('sheetToggle').onclick=()=>{
-    const opening=el('sheetPanel').hidden
-    if(opening)source.value=updateSheetButton()
-    setSheet(opening)
-    document.querySelector('main')!.scrollTop=0
-    draw()
+  function switchViewState(view:string){
+    for(const name of ['mixer','sheet','tab'])el(name+'Toggle').setAttribute('aria-pressed',String(name===view))
+  }
+  for(const name of ['mixer','sheet','tab']){
+    el(name+'Toggle').onclick=()=>{
+      if(enabled(name))return
+      switchViewState(name)
+      setSheet(name!=='mixer')
+      document.querySelector('main')!.scrollTop=0
+      draw()
+    }
   }
   function highlightMeasure(t:number){
     const measure=cells.find(c=>c.start<=t&&t<c.end)
@@ -410,6 +438,7 @@ function bindAnalysis(){
     activeNotes=[]
     // Keep beat continuations at performed times. Only the original attack
     // button follows playback, even when the playhead crosses a bar line.
+    const labelOverride=assigned.hidden?'':assigned.value
     const ends=latestEnds(notes),attacks=attackEnds(notes)
     const add=(start:number,end:number,label:string,numberedBar=false)=>{
       if(end<=start)return
@@ -473,7 +502,8 @@ function bindAnalysis(){
             if(!held)noteAttacks.push({start:a,end:attacks[index],button})
             button.textContent=held?'–'+name:name
             button.classList.toggle('heldNote',held)
-            button.title=(part?instrumentName(part)+' · ':'')+(held?'Held from ':'Starts at ')+clock(a,true)+' · '+name
+            const label=labelOverride||part
+            button.title=(label?instrumentName(label)+' · ':'')+(held?'Held from ':'Starts at ')+clock(a,true)+' · '+name
             button.setAttribute('aria-label',name+(held?', sustained':'')+', '+clock(a,true))
             button.onclick=()=>seek(a)
             row.append(button)
@@ -494,7 +524,14 @@ function bindAnalysis(){
     add(ending,length,'Tail')
     noteAttacks.sort((a,b)=>a.start-b.start)
   }
-  source.onchange=draw
+  source.onchange=()=>{
+    const i=session.tracks.findIndex(t=>t.id===source.value)
+    if(i<0)return
+    revealTrack(i)
+    foldRows()
+    selectTrack(i)
+    draw()
+  }
   for(const id of ['beats','chords','notes']){
     const button=el(id+'Toggle')
     button.onclick=()=>{button.setAttribute('aria-pressed',String(!enabled(id)));draw()}
@@ -518,13 +555,18 @@ function bindAnalysis(){
     const project=saved?.reference||(first&&original?.id===track.value)
     mode.options[0].disabled=!!saved?.reference
     mode.value=saved?.independent?'independent':project?'project':'inherit'
-    const guitar=/guitar/i.test(track.selectedOptions[0]?.text||'')
+    const choice=session.tracks.find(t=>t.id===track.value)?.instrument
+    const guitar=/guitar/i.test(choice||track.selectedOptions[0]?.text||'')
     for(const [task,box] of Object.entries(tasks)){
       box.checked=saved?saved.tasks.includes(task):project?task!=='notes':guitar?task==='harmony':task==='notes'
     }
     timingControls()
     noteEngine.value=saved?.variant||(!problems.large?'large':!problems.medium?'medium':'classic')
-    instrument.value=saved?.instrument||'auto'
+    if(choice&&!saved)tasks.notes.checked=true
+    if(choice&&specialists[noteEngine.value]&&specialists[noteEngine.value].instrument!==choice)
+      noteEngine.value=!problems.large?'large':!problems.medium?'medium':'classic'
+    instrument.value=choice||saved?.instrument||'auto'
+    if(!instrument.value)instrument.value='auto'
     noteControls()
     input('manualBpm').value=String(settings.bpm??'')
     input('manualOffset').value=String(settings.offset??'')
@@ -619,7 +661,12 @@ function bindAnalysis(){
         const follow=before.selected===selectedId&&current===before.source&&before.sheet===!el('sheetPanel').hidden
         session.analysis=response.data
         updateMusicSelection()
-        if(follow)source.value=id
+        if(follow&&id!==selectedId){
+          const index=session.tracks.findIndex(t=>t.id===id)
+          revealTrack(index)
+          foldRows()
+          selectTrack(index)
+        }else if(follow)source.value=id
         else if(response.data[current])source.value=current
         draw()
       }

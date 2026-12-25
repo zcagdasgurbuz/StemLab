@@ -85,8 +85,7 @@ details[open]>summary:after{transform:rotate(45deg)}
 main{flex:1;min-width:0;overflow:auto;padding:0 24px}
 header{border-bottom:1px solid #262b33}
 h1{font-size:19px;letter-spacing:-.3px;margin:0;font-weight:600}
-#toggle,#dismiss{display:grid;place-items:center;background:none;border:none;width:32px;padding:0;color:#adb7c4}
-#dismiss{font-size:23px}
+#toggle{display:grid;place-items:center;background:none;border:none;width:32px;padding:0;color:#adb7c4}
 #library{width:430px}
 #results{max-height:48vh;overflow-y:auto;overflow-x:hidden}
 #welcome{max-width:420px;margin:13vh auto 30px;text-align:center}
@@ -143,7 +142,13 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 
 #sourceName{display:block;color:var(--mint);overflow-wrap:anywhere;white-space:normal}
 .strip .line{gap:6px}
-#tools{position:sticky;top:0;z-index:4;background:#0e1014}
+#workControls{position:sticky;top:0;z-index:4;background:#0e1014;border-bottom:1px solid #262d35;margin-bottom:10px}
+#tools{height:64px}
+#exportMenuButton{anchor-name:--export-trigger}
+#exportMenu{position:fixed;position-anchor:--export-trigger;inset:auto;top:calc(anchor(bottom) + 6px);right:anchor(right);
+ margin:0;padding:5px;border-radius:10px;background:#1b2129;border:1px solid #38434d;box-shadow:0 12px 28px #0008}
+#exportMenu button{display:block;width:100%;background:transparent;border:0;text-align:left;height:36px}
+#exportMenu button:hover,#exportMenu button:focus-visible{background:#28403d;color:var(--mint)}
 #selection{max-width:18vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #separate{background:#203932;color:var(--mint);border-color:#386557;padding:0 17px}
 .track.selected{box-shadow:inset 0 0 0 1px #82ebc080;background:#19252a}
@@ -179,7 +184,7 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #trackMenu button{display:block;text-align:left;width:100%;background:none;border:none;font-weight:500}
 #trackMenu button:hover:not(:disabled){background:#303b47}
 #trackMenu hr{border:0;border-top:1px solid #36404b;margin:4px}
-.track{scroll-margin-top:145px}
+.track{scroll-margin-top:calc(var(--controls-height,145px) + 6px)}
 .track.grouped .strip{gap:5px}
 .groupBar{display:flex;align-items:center;gap:5px;min-width:0}
 .context{font-size:11px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--group-color,#a2abb9)}
@@ -198,7 +203,7 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #analysisCancel{height:29px}
 #job,#splitBox{padding:14px;background:#101d20;border:1px solid #294b43;border-radius:10px;margin-bottom:16px}
 #jobMeter,#choices input{accent-color:var(--mint)}
-#job{position:sticky;top:123px;z-index:2}
+#job{position:sticky;top:var(--controls-height);z-index:2}
 #jobMeter{width:24%}
 #choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:180px;overflow:auto;margin:10px 0}
 #choices label{display:flex;align-items:center;gap:8px;margin:0;padding:7px;cursor:pointer;overflow-wrap:anywhere}
@@ -241,12 +246,18 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #emptyTrash,.storageProject button:nth-of-type(2){color:#ffb6ac}
 #purgeConfirm,#cleanupConfirm{color:#ffb6ac;background:#48292b;border-color:#754044}
 
-#musicBar{position:sticky;top:78px;background:#0e1014;z-index:3;flex-wrap:wrap;gap:7px;padding:4px 0 12px;color:#a9b6c7;font-size:13px}
+#musicBar{padding:0 0 9px;color:#a9b6c7;font-size:13px}
+#views,#layers{display:flex;gap:3px}
+#views{padding:3px;border-radius:9px;background:#171d24}
+#views button{background:transparent;color:#b1becd;border-color:transparent}
+#musicBar .analysisRow{margin-top:8px;gap:7px}
+#musicBar .analysisRow select{width:clamp(105px,12vw,156px);min-width:0}
+#musicSummary{margin-left:auto;line-height:1.4}
 #musicBar button{height:29px;padding:0 10px;font-size:12px}
 #analyze,#musicBar button[aria-pressed=true]{color:var(--mint);background:#192e2b;border-color:#2f5449}
-#chordMode,#sheetInstrument,#musicSource,#analysisFields select,#musicFields input{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
-#musicSource,#chordMode{max-width:160px;font:13px 'Segoe UI';padding:4px}
-#liveHarmony{font-weight:600;color:var(--mint);min-width:146px}
+#trackInstrument,#chordMode,#sheetInstrument,#musicSource,#analysisFields select,#musicFields input{background:#202730;color:#eef3f6;border:1px solid #39404a;border-radius:6px;padding:7px}
+#musicSource,#trackInstrument,#chordMode{max-width:160px;font:13px 'Segoe UI';padding:4px}
+#liveHarmony{font-weight:600;color:var(--mint);white-space:nowrap}
 #liveHarmony:empty{display:none}
 #musicBar:has(#musicSource:not([hidden])) #liveHarmony:not([hidden]){display:block}
 #analysisPanel{width:490px;max-height:88vh;overflow:auto}
@@ -270,11 +281,28 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 #ticks span.barNumber{top:21px;color:var(--mint);font-size:11px}
 
 #sheetPanel{padding:0 0 12px}
-#sheetHead{padding:10px 0 15px;flex-wrap:wrap}
+#sheetHead{padding:0 0 8px;gap:7px;flex-wrap:wrap}
+#sheetTitle{display:none}
+#sheetHead label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+#sheetHead input{width:15px;height:15px;margin:0}
+#sheetInstrument{max-width:140px}
+#sheetTiming{font-size:12px}
+#sheetControls:has(#tabTools:not([hidden])){display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:8px}
+#sheetControls:has(#tabTools:not([hidden])) #sheetHead{order:2;padding:0;margin-left:auto}
+#sheetControls:has(#tabTools:not([hidden])) #sheetTiming{display:none}
+#sheetControls #tabTools{margin:0;flex:1;flex-wrap:nowrap;min-width:0}
+#tabTools label{display:flex;align-items:center;font-size:13px}
+#tabInfo{max-height:38px;overflow:auto}
+@media(max-width:1050px){
+ #sheetHead button{font-size:12px;padding-inline:7px}
+ #sheetTiming{max-width:135px}
+ #musicSummary{font-size:12px}
+ #tools{gap:6px}
+}
 #sheetHead label{color:#c3cbd5;font-size:13px}
 #sheetHead input{accent-color:var(--mint)}
 #sheetBars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
-.measure{border-radius:8px;background:#191f26;padding:9px;min-height:86px;scroll-margin:180px 0 25px;border:1px solid #2a3540;color:#8697a6}
+.measure{border-radius:8px;background:#191f26;padding:9px;min-height:86px;scroll-margin:calc(var(--controls-height,180px) + 8px) 0 16px;border:1px solid #2a3540;color:#8697a6}
 .measure button{background:none;border:0;font-size:17px;padding:0 7px;color:#f3f6fa}
 .measure .measureTime{font:12px Consolas;text-align:left;width:100%;display:block;height:22px;color:#98aabb;margin-bottom:6px}
 .measure .continuation{color:#95a8bc}
@@ -293,7 +321,9 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .sheetGrid:has(.beatNotes)>div{display:grid;grid-row:span 3;grid-template-rows:subgrid;align-items:start}
 .sheetGrid .beatChords{grid-row:2}
 .beatNotes{display:flex;flex-wrap:wrap;gap:2px;padding-top:4px;border-top:1px solid #354149;margin-top:3px}
-.sheetGrid .beatNotes{grid-row:3;flex-direction:column;min-height:26px;padding-inline:2px}
+.sheetGrid .beatNotes{grid-row:3;align-content:flex-start;min-height:20px;padding-inline:1px}
+.sheetGrid .beatNotes button{min-height:19px;font-size:12px;line-height:1.2}
+.sheetGrid .beatNotes .heldNote{width:auto;flex:1 0 24px;font-size:11px;color:#a9b6c7}
 .beatNotes button{font:600 13px/1.4 Consolas,monospace;min-height:23px;height:auto;color:#afccff;border-radius:4px}
 .beatNotes .heldNote{color:#96a6bf;font-weight:400}
 .beatNotes button:hover,.beatNotes .playingNote{background:#b6d3ff;color:#101e34}
@@ -335,3 +365,12 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .scoreHeader{color:#a4b5c4;font-size:13px;margin-top:10px;padding-right:15px}
 #scoreBottom{margin-top:18px}
 #scoreStatus{overflow-wrap:anywhere;user-select:text}
+
+#scanStatus{display:flex;align-items:center;gap:12px;color:var(--mint);padding:24px 0}
+#scanStatus progress{width:90px;accent-color:var(--mint)}
+#modelPanel.scanning #libraryView,#modelPanel:not(.scanning) #scanStatus,
+#modelPanel:has(#libraryView[hidden]) #scanStatus,#libraryView:has(#splitBox[hidden]) #processFooter{display:none}
+#processFooter{position:sticky;bottom:-24px;background:#171c23;padding:12px 0;border-top:1px solid #354149;z-index:3}
+#resultHint{flex:1 1 180px}
+#processFooter .space{display:none}
+#modelPanel #sourceCard{position:static}

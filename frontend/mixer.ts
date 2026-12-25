@@ -1,11 +1,12 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,legacy?:boolean}
 type Lists = {projects:Project[],trash:Project[]}
-type Session = Lists & { analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
+type Session = Lists & { analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type State = { undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false,analyzing=false
 let selectSource:(i:number)=>void
 interface Bridge {
+  set_instrument(key:string,track:string,instrument:string):Promise<void>
   transcription_status():Promise<{problems:Record<string,string>,instruments:string[],specialists:SpecialistMap}>
   analysis_available():Promise<boolean>
   analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean,force:boolean,independent:boolean,instrument:string|null,variant:string):Promise<{data:AnalysisMap,cached:boolean}>
@@ -248,7 +249,7 @@ function updateSelection(){
   el('merge').hidden=!multi
   el('separate').hidden=multi
   ;(el('merge') as HTMLButtonElement).disabled=separating
-  ;(el('export') as HTMLButtonElement).disabled=separating||!session.length
+  ;(el('exportMenuButton') as HTMLButtonElement).disabled=separating||!session.length
   el('selection').title=track?.name||''
   updateMusicSelection()
   ;(el('separate') as HTMLButtonElement).disabled=!track?.frames||separating
@@ -271,6 +272,7 @@ function selectTrack(index:number,e?:MouseEvent|KeyboardEvent){
   }
   document.querySelectorAll('.track').forEach((row,i)=>row.classList.toggle('selected',selection.has(session.tracks[i].id)))
   updateSelection()
+  if(session.length&&syncMusicTrack())draw()
 }
 function resetLevels(index?:number){
   if(busy||!mix.length)return
@@ -373,9 +375,9 @@ function bindTrack(row:HTMLElement,i:number){
   if(parent>=0){
     row.style.setProperty('--indent',Math.min(5,depths[i]-1)*10+'px')
     row.style.setProperty('--group-color',trackColor(parent))
-    context.textContent=(parent+1)+' · '+session.tracks[parent].name
+    context.textContent='From track '+String(parent+1).padStart(2,'0')
   }else context.textContent=track.source?'Source':'Group'
-  context.title=context.textContent||''
+  context.title=parent>=0?session.tracks[parent].name:context.textContent||''
   const fold=row.querySelector<HTMLButtonElement>('.fold')!
   fold.hidden=!hasChildren
   fold.onclick=()=>{
@@ -678,6 +680,7 @@ window.addEventListener('pywebviewready',()=>{
   el('undo').onclick=()=>historyStep('undo')
   el('redo').onclick=()=>historyStep('redo')
   el('reset').onclick=()=>resetLevels()
+  el('exportMenu').addEventListener('click',()=>el('exportMenu').hidePopover())
   el('separate').onclick=()=>selectSource(selectedIndex())
   el('menuSeparate').onclick=()=>el('separate').click()
   for(const action of ['moveUp','moveDown','nest','outdent'])el(action).onclick=()=>moveSelected(action)
@@ -698,7 +701,7 @@ window.addEventListener('pywebviewready',()=>{
       return
     }
     if(document.querySelector("dialog[open]")||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
-    if((e.target as HTMLElement).closest('#musicBar,#sheetPanel,#trackMenu,#separate,#merge,#export,#history'))return
+    if((e.target as HTMLElement).closest('#sheetControls,#musicBar,#sheetPanel,#trackMenu,#separate,#merge,#exportMenuButton,#exportMenu,#history'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

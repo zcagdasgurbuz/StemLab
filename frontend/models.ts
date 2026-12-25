@@ -258,6 +258,8 @@ function bindModels(){
   async function change(action:'refresh'|'load'|'unload'|'install',folder?:number|null,model?:string){
     if(updating)return
     updating=true
+    el('scanStatus').hidden=action!=='refresh'
+    dialog.classList.toggle('scanning',action==='refresh')
     start.disabled=true
     add.disabled=true
     el('folders').querySelectorAll('button').forEach(b=>b.disabled=true)
@@ -294,6 +296,8 @@ function bindModels(){
       text('loadStatus','Unavailable')
     }finally{
       updating=false
+      el('scanStatus').hidden=true
+      dialog.classList.remove('scanning')
       schedule()
     }
   }

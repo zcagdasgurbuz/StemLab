@@ -26,6 +26,20 @@ class StorageTest(unittest.TestCase):
             stream.setparams((1, 2, 44100, 0, "NONE", ""))
             stream.writeframes(bytes(1024))
 
+    def test_instrument_is_per_track_and_survives_reopening(self):
+        self.lib.add(self.key, [self.audio])
+        other = self.lib.create("Another")
+        self.lib.add(other, [self.audio])
+        track = self.lib.tracks(self.key)[0]["id"]
+        self.lib.set_instrument(track, "harmonica")
+        self.lib.close()
+        self.lib = Library(self.root)
+        self.addCleanup(self.lib.close)
+        self.assertEqual(self.lib.tracks(self.key)[0]["instrument"], "harmonica")
+        self.assertIsNone(self.lib.tracks(other)[0]["instrument"])
+        self.lib.set_instrument(track, "")
+        self.assertIsNone(self.lib.tracks(self.key)[0]["instrument"])
+
     def test_trash_preserves_track_and_shared_asset(self):
         other = self.lib.create("Second")
         for key in (self.key, other):

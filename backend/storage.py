@@ -48,6 +48,9 @@ class Library:
                 FOREIGN KEY(project_id,group_id) REFERENCES tracks(project_id,id))""")
             # A deleted imported project must not reappear from its legacy manifest.
             self.db.execute("CREATE TABLE IF NOT EXISTS deleted_imports(id TEXT PRIMARY KEY)")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS track_instruments(
+                track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+                instrument TEXT NOT NULL)""")
             self.db.execute("""CREATE TABLE IF NOT EXISTS track_colors(
                 track_id TEXT PRIMARY KEY REFERENCES tracks(id), color TEXT NOT NULL)""")
         except Exception:
@@ -126,14 +129,22 @@ class Library:
                                (time_ns(), key)).rowcount:
             raise ValueError("Project unavailable")
 
+    def set_instrument(self, track, instrument):
+        with self.db:
+            if instrument:
+                self.db.execute("INSERT OR REPLACE INTO track_instruments VALUES (?, ?)", (track, instrument))
+            else:
+                self.db.execute("DELETE FROM track_instruments WHERE track_id=?", (track,))
+
     def tracks(self, key):
         rows = self.db.execute(
-            """SELECT t.*, c.color, op.kind, parent.name AS parent_name,
+            """SELECT t.*, c.color, inst.instrument, op.kind, parent.name AS parent_name,
                 CASE WHEN g.track_id IS NULL THEN parent.id ELSE g.group_id END AS group_id, EXISTS(SELECT 1 FROM operation_tracks o
                 JOIN operation_tracks output ON output.operation_id=o.operation_id AND output.direction='out'
                 JOIN tracks child ON child.id=output.track_id AND child.removed_at IS NULL
                 WHERE o.track_id=t.id AND o.direction='in' AND o.role='source') AS is_source
                 FROM tracks t
+                LEFT JOIN track_instruments inst ON inst.track_id=t.id
                 LEFT JOIN track_colors c ON c.track_id=t.id
                 LEFT JOIN track_groups g ON g.track_id=t.id
                 LEFT JOIN operation_tracks result ON result.track_id=t.id AND result.direction='out'

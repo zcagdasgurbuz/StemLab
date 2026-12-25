@@ -72,3 +72,15 @@ test('automatic timing covers the audio tail and uses harmonica playback when se
   assert.equal(score.parts[0].notes[0].tick,16)
   assert.equal(buildScore([input],scoreTiming({overrides:{bpm:110},result:{}}),9).score.barTimes,undefined)
 })
+
+test('an assigned instrument overrides a single estimate and preserves mixed parts',()=>{
+  const tracks=[{id:'a',name:'Other',instrument:'harmonica'}]
+  const notes=[[0,1,'G4','distorted_electric_guitar']]
+  const parts=()=>scoreSources(tracks,{a:{result:{notes}}})[0].parts
+  assert.equal(parts()[0].instrument,'harmonica')
+  notes.push([1,2,'D4','voice'])
+  assert.equal(parts().map(p=>p.instrument).join(),'distorted_electric_guitar,voice')
+  notes.pop()
+  tracks[0].instrument=''
+  assert.equal(parts()[0].instrument,'distorted_electric_guitar')
+})

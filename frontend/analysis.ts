@@ -65,22 +65,6 @@ function attackEnds(notes:TimedLabel[]){
   return ends
 }
 
-// Display a slightly early attack under its intended beat. Keep the original
-// event untouched for seeking and highlight timing, including across bar lines.
-function sheetNotes(notes:TimedLabel[],beats:number[],step:number){
-  let j=0
-  const tolerance=Math.min(.06,step*.12)
-  return notes.map((n,i)=>{
-    while(j<beats.length&&beats[j]<n[0])j++
-    const beat=beats[j]
-    if(!(beat>n[0]&&beat-n[0]<=tolerance+1e-6&&n[1]>beat))return n
-    if(notes[i+1]?.[0]<beat&&notes[i+1][0]>n[0])return n
-    const copy:TimedLabel=[...n]
-    copy[0]=beat
-    return copy
-  })
-}
-
 type Attack={start:number,end:number,button:HTMLElement}
 function playingAttacks(events:Attack[],t:number){
   let lo=0,hi=events.length
@@ -346,9 +330,9 @@ function bindAnalysis(){
     cells=[]
     noteAttacks=[]
     activeNotes=[]
-    const boundaries=numbered?bars.flatMap((t,i)=>measureBeats(t,bars[i+1]??ending,detected,step,count)):[]
-    const display=sheetNotes(notes,boundaries,step)
-    const ends=latestEnds(display),attacks=attackEnds(notes)
+    // Keep beat continuations at performed times. Only the original attack
+    // button follows playback, even when the playhead crosses a bar line.
+    const ends=latestEnds(notes),attacks=attackEnds(notes)
     const add=(start:number,end:number,label:string,numberedBar=false)=>{
       if(end<=start)return
       const cell=document.createElement('div')
@@ -400,7 +384,7 @@ function bindAnalysis(){
         else cell.append(button)
       })
       if(notes.length){
-        const groups=notesByBeat(display,starts.length?starts:[start],end,ends)
+        const groups=notesByBeat(notes,starts.length?starts:[start],end,ends)
         groups.forEach((group,j)=>{
           const row=document.createElement('div')
           row.className='beatNotes'

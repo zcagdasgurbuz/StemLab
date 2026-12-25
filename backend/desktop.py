@@ -435,6 +435,10 @@ class Bridge:
 
 
 def main():
+    if sys.platform == "win32":
+        # Keep the desktop window separate from other Python apps on the taskbar.
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("StemLab.Desktop")
     root = Path(os.environ.get("STEMLAB_LIBRARY") or Path(os.environ["LOCALAPPDATA"]) / "StemLab")
     library = Library(root)
     api = Bridge(library)
@@ -448,7 +452,8 @@ def main():
     api._window = window
     window.events.closing += api._closing
     try:
-        webview.start(gui="edgechromium", storage_path=str(root / "WebView"))
+        webview.start(gui="edgechromium", storage_path=str(root / "WebView"),
+                      icon=str(ui / "StemLab.ico"))
     finally:
         if api._stream:
             api._stream.close()

@@ -1,7 +1,7 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,path:string,audioBytes?:number,hiddenRecent?:boolean}
 type Lists = {home:string,customHome:boolean,warning:string,projects:Project[],trash:Project[]}
-type Session = Lists & { compact:boolean, masterDb:number, analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
+type Session = Lists & { compact:boolean, compactTracks:boolean, masterDb:number, analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type CountIn = {bpm:number,meter:string,bars:number}
 type State = { countIn?:number, undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false,analyzing=false
@@ -51,6 +51,7 @@ interface Bridge {
   transport(play:boolean|null, frame:number|null, countIn:CountIn|null): Promise<State>
   audio_outputs():Promise<{names:string[],default:string,selected:string}>
   set_output(name:string):Promise<void>
+  set_compact_tracks(enabled:boolean):Promise<void>
   set_sidebar(compact:boolean):Promise<void>
   set_buffer(frames:number): Promise<void>
   status(): Promise<State>
@@ -391,6 +392,12 @@ function projectList(target:string, projects:Project[]){
     container.append(row)
   }
 }
+function compactTracks(enabled:boolean){
+  el('rows').classList.toggle('compactTracks',enabled)
+  const button=el('compactTracks')
+  button.setAttribute('aria-pressed',String(enabled))
+  button.title=enabled?'Restore normal track height':'Reduce mixer track height'
+}
 function sidebar(compact:boolean){
   el('sidebar').classList.toggle('compact',compact)
   const toggle=el('toggle')
@@ -408,6 +415,7 @@ async function firstOutput(){
 }
 function navigation(data:Session){
   sidebar(data.compact)
+  compactTracks(data.compactTracks)
   el('projectWarning').hidden=!data.warning
   text('projectWarning',data.warning)
   el('title').title=data.projects.find(p=>p.id===data.project)?.path||data.home
@@ -1027,6 +1035,24 @@ window.addEventListener('pywebviewready',()=>{
   el('stop').onclick=()=>transport(false,0)
   el('undo').onclick=()=>historyStep('undo')
   el('redo').onclick=()=>historyStep('redo')
+  let savingHeight=false
+  el('compactTracks').onclick=()=>{
+    if(savingHeight)return
+    const enabled=!session.compactTracks
+    savingHeight=true
+    compactTracks(enabled)
+    draw()
+    command(async()=>{
+      try{
+        await api.set_compact_tracks(enabled)
+        session.compactTracks=enabled
+      }catch(e){
+        compactTracks(session.compactTracks)
+        draw()
+        error(e)
+      }finally{savingHeight=false}
+    })
+  }
   el('reset').onclick=()=>resetLevels()
   el('exportMenu').addEventListener('click',()=>el('exportMenu').hidePopover())
   el('separate').onclick=()=>selectSource(selectedIndex())
@@ -1042,7 +1068,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if((e.target as HTMLElement).closest('#countOptions,#masterGain,#sidebar button'))return
+    if((e.target as HTMLElement).closest('#countOptions,#masterGain,#sidebar button,#compactTracks'))return
     const shortcut=e.key.toLowerCase()
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(shortcut)&&!document.querySelector('dialog[open]')){
       e.preventDefault()

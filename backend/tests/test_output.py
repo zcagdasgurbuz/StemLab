@@ -81,6 +81,8 @@ class OutputTests(unittest.TestCase):
             lib = desktop.Library(Path(folder)/"lib")
             try:
                 api = desktop.Bridge(lib)
+                self.assertFalse(api._compact_tracks)
+                api.set_compact_tracks(True)
                 api.set_sidebar(True)
                 api.set_buffer(2048)
                 stream = api._stream = Mock()
@@ -94,6 +96,11 @@ class OutputTests(unittest.TestCase):
                 again = desktop.Bridge(lib)
                 self.assertEqual(again.audio_outputs()["selected"], "Monitor")
                 self.assertTrue(again._compact)
+                self.assertTrue(again._compact_tracks)
+                again.set_compact_tracks(False)
+                restored = desktop.Bridge(lib)
+                self.assertFalse(restored._compact_tracks)
+                self.assertTrue(restored._compact)
                 self.assertEqual((again._frames, again._minutes), (2048, 15))
                 again._mixer = Mock(playing=True)
                 with self.assertRaises(ValueError):

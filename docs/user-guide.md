@@ -4,6 +4,8 @@
 
 ## Audio and navigation
 
+Select **Compact** beside **Reset mix** to fit more tracks vertically. Select it again to restore normal height. StemLab remembers the setting across projects and restarts.
+
 Pause playback and open **Settings > Audio** to choose Windows default or a specific stereo output. Changes apply on the next play and do not affect exports or Windows settings. Restart StemLab after connecting devices or changing the Windows default. If a saved output is unavailable, choose another device before playing. Start with 1024 frames and try 2048 if you hear pops.
 
 Use the button beside the StemLab name to collapse the sidebar to icons. Hover for labels. The sidebar and output choices are saved across projects and launches.

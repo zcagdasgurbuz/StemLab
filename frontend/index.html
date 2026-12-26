@@ -230,13 +230,16 @@
       <p id="runtimeHelp"></p>
     </details>
     <details id="instructions">
-      <summary>Install CPU and DirectML support</summary>
+      <summary>Check CPU and DirectML support</summary>
+      <p>The Windows ZIP includes both. If the check fails, extract the full ZIP again into a new folder and restart StemLab.</p>
+      <details><summary>Setup for source installations</summary>
       <p>Close StemLab. In PowerShell, open the StemLab source folder. With 64-bit Python 3.12 installed, run these commands in a clean project environment.</p>
       <pre>py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\StemLab.cmd</pre>
       <p>The project requirements include CPU and DirectML. Use one ONNX Runtime package per environment. CUDA requires a separate compatible setup. Restart StemLab and click Refresh.</p>
       <div class="line guides"><button data-link="python">Python</button><button data-link="runtime">ONNX Runtime</button><button data-link="cuda">CUDA guide</button></div>
+      </details>
     </details>
     <b>ONNX model sources</b>
     <p>These pages describe the original checkpoints. StemLab needs compatible ONNX exports to load them.</p>

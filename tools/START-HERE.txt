@@ -1,0 +1,21 @@
+StemLab 0.1.0 Alpha | Windows x64
+
+1. Extract the entire ZIP to a short, writable path such as C:\AudioApps.
+2. Open StemLab.exe. The app needs Microsoft Edge WebView2 Runtime.
+   https://developer.microsoft.com/microsoft-edge/webview2/
+   If Windows reports a missing MSVCP140 DLL, install the Microsoft
+   Visual C++ x64 Redistributable from https://aka.ms/vs/17/release/vc_redist.x64.exe
+3. Open a folder of stems, or create a project and add a recording.
+
+Python and the interface are included. Models are optional. For separation,
+open Models > Setup, install the separator, then choose a model in Browse.
+That setup downloads additional packages and needs an internet connection.
+Keep this folder in place once you install optional environments.
+
+Keep backups of your projects. Alpha builds may contain bugs.
+Projects default to Documents\StemLab. Settings live in %LOCALAPPDATA%\StemLab.
+This build shares those settings with a source installation. Close the other
+instance first. If startup fails, check Cache\launcher.log.
+
+See docs\user-guide.md, docs\models.md, LICENSE and ACKNOWLEDGMENTS.md.
+Third-party licenses are included in runtime and package metadata.

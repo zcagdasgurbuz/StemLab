@@ -559,7 +559,7 @@ class Bridge:
         return state
 
 
-def main():
+def main(check=None):
     if sys.platform == "win32":
         # Keep the desktop window separate from other Python apps on the taskbar.
         import ctypes
@@ -573,12 +573,12 @@ def main():
     for key, name in [("STYLE", "style.css"), ("SCRIPT", "mixer.js")]:
         html = html.replace("<!--"+key+"-->", (ui / name).read_text(encoding="utf8"))
     window = webview.create_window("StemLab", html=html, js_api=api,
-                                   width=1310, height=830, min_size=(900, 610),
+                                   width=1310, height=830, hidden=check is not None, min_size=(900, 610),
                                    background_color="#101317")
     api._window = window
     window.events.closing += api._closing
     try:
-        webview.start(gui="edgechromium", storage_path=str(root / "WebView"),
+        webview.start(check, gui="edgechromium", storage_path=str(root / "WebView"),
                       icon=str(ui / "StemLab.ico"))
     finally:
         if api._stream:

@@ -38,7 +38,11 @@ Audio processing runs on your computer. Installing dependencies and downloading 
 
 ## Getting started
 
-StemLab currently runs from source on **Windows**. You’ll need 64-bit Python 3.12, Node.js 24, and the Microsoft Edge WebView2 Runtime. Download the repository as a ZIP and extract it, or clone it with Git.
+**Windows x64 application ZIP** — If you have a built StemLab archive, extract the entire folder and open **StemLab.exe**. The [Windows build guide](docs/windows.md) covers requirements, troubleshooting and packaging.
+
+**Running from source**
+
+You’ll need 64-bit Python 3.12, Node.js 24, and the Microsoft Edge WebView2 Runtime. Download the repository as a ZIP and extract it, or clone it with Git.
 
 Run these commands in PowerShell from the StemLab folder.
 

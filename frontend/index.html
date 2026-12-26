@@ -391,7 +391,7 @@
   <div id="sheetBars"></div>
 </div>
 <div id="desk">
-  <div class="row ruler"><div class="label" title="Ctrl-click tracks to select several or Shift-click a range">TRACKS <span id="count"></span><span class="space"></span><button id="compactTracks" title="Reduce mixer track height" aria-label="Compact tracks" aria-pressed="false">Compact</button><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
+  <div class="row ruler"><div class="label" title="Ctrl-click tracks to select several or Shift-click a range">TRACKS <span id="count"></span><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
   <div id="chordRow" class="row" hidden><div class="label">CHORDS</div><div class="lane" id="chordLane"></div></div>
   <div id="rows"></div>
   <div id="empty">Loading local session…</div>
@@ -523,7 +523,10 @@
     <div><small>Pan <output></output></small><input aria-label="Stereo balance" type="range" min="-100" max="100"></div>
    </div>
   </div>
-  <div class="lane"><canvas></canvas></div>
+  <div class="lane"><canvas></canvas>
+    <div class="resizeTrack" role="slider" tabindex="0" aria-orientation="vertical"
+         title="Drag vertically to resize. Double-click to reset."></div>
+   </div>
  </div>
 </template>
 <script><!--SCRIPT--></script>

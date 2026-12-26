@@ -22,6 +22,20 @@ class FolderTests(unittest.TestCase):
             stream.setparams((1, 2, 44100, 0, "NONE", ""))
             stream.writeframes(bytes(1024))
 
+    def test_height_follows_track_and_resets_independently(self):
+        lib = self.lib
+        key = lib.make("Layout", files=[self.audio, self.audio])
+        a, b = [t["id"] for t in lib.tracks(key)]
+        lib.set_track_height(key, a, 210)
+        lib.set_track_height(key, b, 155)
+        lib.reorder(key, [b, a])
+        self.assertEqual([t.get("height") for t in lib.tracks(key)], [155, 210])
+        lib.set_track_height(key, b, None)
+        self.assertEqual([t.get("height") for t in lib.tracks(key)], [None, 210])
+        for invalid in (True, 73, 481, 95.5):
+            with self.assertRaises(ValueError):
+                lib.set_track_height(key, a, invalid)
+
     def test_move_reopen_and_duplicate(self):
         lib = self.lib
         key = lib.make("First", files=[self.audio])

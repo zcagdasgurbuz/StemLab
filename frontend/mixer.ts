@@ -1,7 +1,7 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,path:string,audioBytes?:number,hiddenRecent?:boolean}
 type Lists = {home:string,customHome:boolean,warning:string,projects:Project[],trash:Project[]}
-type Session = Lists & { compact:boolean, compactTracks:boolean, masterDb:number, analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
+type Session = Lists & { compact:boolean, masterDb:number, analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,height?:number|null,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type CountIn = {bpm:number,meter:string,bars:number}
 type State = { countIn?:number, undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false,analyzing=false
@@ -51,7 +51,7 @@ interface Bridge {
   transport(play:boolean|null, frame:number|null, countIn:CountIn|null): Promise<State>
   audio_outputs():Promise<{names:string[],default:string,selected:string}>
   set_output(name:string):Promise<void>
-  set_compact_tracks(enabled:boolean):Promise<void>
+  set_track_height(key:string,tid:string,height:number|null):Promise<void>
   set_sidebar(compact:boolean):Promise<void>
   set_buffer(frames:number): Promise<void>
   status(): Promise<State>
@@ -220,22 +220,24 @@ function draw(){
     tick.textContent=clock(t,step<1)
     el('ticks').append(tick)
   }
-  document.querySelectorAll<HTMLCanvasElement>('.track canvas').forEach((c,i)=>{
-    c.width=Math.round(c.clientWidth*devicePixelRatio)
-    const w=Math.round(c.width*session.tracks[i].frames/session.length)
-    const h=c.height=Math.round(c.clientHeight*devicePixelRatio)
-    const ctx=c.getContext('2d')!, peaks=session.tracks[i].peaks
-    ctx.fillStyle=trackColor(i)
-    const max=Math.max(.001,...peaks)
-    for(let x=0;x<w;x++){
-      const start=Math.floor(x*peaks.length/w), end=Math.ceil((x+1)*peaks.length/w)
-      let peak=0
-      for(let j=start;j<end;j++)peak=Math.max(peak,peaks[j])
-      const height=Math.max(1,h*.82*peak/max)
-      ctx.fillRect(x,(h-height)/2,1,height)
-    }
-  })
+  document.querySelectorAll<HTMLCanvasElement>('.track canvas').forEach(drawWaveform)
   drawMusic()
+}
+function drawWaveform(c:HTMLCanvasElement,i:number){
+  if(!session.length)return
+  c.width=Math.round(c.clientWidth*devicePixelRatio)
+  const w=Math.round(c.width*session.tracks[i].frames/session.length)
+  const h=c.height=Math.round(c.clientHeight*devicePixelRatio)
+  const ctx=c.getContext('2d')!, peaks=session.tracks[i].peaks
+  ctx.fillStyle=trackColor(i)
+  const max=Math.max(.001,...peaks)
+  for(let x=0;x<w;x++){
+    const start=Math.floor(x*peaks.length/w), end=Math.ceil((x+1)*peaks.length/w)
+    let peak=0
+    for(let j=start;j<end;j++)peak=Math.max(peak,peaks[j])
+    const height=Math.max(1,h*.82*peak/max)
+    ctx.fillRect(x,(h-height)/2,1,height)
+  }
 }
 function displayMaster(){
   const fader=el('masterGain') as HTMLInputElement
@@ -392,12 +394,6 @@ function projectList(target:string, projects:Project[]){
     container.append(row)
   }
 }
-function compactTracks(enabled:boolean){
-  el('rows').classList.toggle('compactTracks',enabled)
-  const button=el('compactTracks')
-  button.setAttribute('aria-pressed',String(enabled))
-  button.title=enabled?'Restore normal track height':'Reduce mixer track height'
-}
 function sidebar(compact:boolean){
   el('sidebar').classList.toggle('compact',compact)
   const toggle=el('toggle')
@@ -415,7 +411,6 @@ async function firstOutput(){
 }
 function navigation(data:Session){
   sidebar(data.compact)
-  compactTracks(data.compactTracks)
   el('projectWarning').hidden=!data.warning
   text('projectWarning',data.warning)
   el('title').title=data.projects.find(p=>p.id===data.project)?.path||data.home
@@ -566,6 +561,82 @@ async function moveTrack(from:number,slot:number,group:string|null){
 function clearDrop(){
   document.querySelectorAll('.before,.after').forEach(row=>row.classList.remove('before','after'))
 }
+function bindHeight(row:HTMLElement,i:number){
+  const grip=row.querySelector<HTMLElement>('.resizeTrack')!
+  const canvas=row.querySelector('canvas')!
+  const track=session.tracks[i], project=session.project!
+  const min=row.classList.contains('grouped')?94:74, max=480
+  const clamp=(value:number)=>Math.max(min,Math.min(max,Math.round(value)))
+  let saved=typeof track.height==='number'?clamp(track.height):min
+  let height=saved
+  let drag:{id:number,y:number,start:number}|null=null
+  grip.setAttribute('aria-label',track.name+' track height')
+  grip.setAttribute('aria-valuemin',String(min))
+  grip.setAttribute('aria-valuemax',String(max))
+  function resize(value:number){
+    height=clamp(value)
+    row.style.height=height+'px'
+    grip.setAttribute('aria-valuenow',String(height))
+    grip.setAttribute('aria-valuetext',height===min?'Compact':height+' pixels')
+  }
+  function commit(){
+    const value=height
+    drawWaveform(canvas,i)
+    command(async()=>{
+      if(value===saved)return
+      try{
+        await api.set_track_height(project,track.id,value===min?null:value)
+        saved=value
+        track.height=value===min?null:value
+      }catch(e){
+        if(!drag&&height===value&&row.isConnected){
+          resize(saved)
+          drawWaveform(canvas,i)
+        }
+        error('Could not save track height. '+feedback(e))
+      }
+    })
+  }
+  resize(height)
+  grip.onclick=e=>e.stopPropagation()
+  grip.ondblclick=e=>{
+    e.stopPropagation()
+    resize(min)
+    commit()
+  }
+  grip.onpointerdown=e=>{
+    if(e.button!==0||drag)return
+    grip.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,y:e.clientY,start:height}
+    grip.classList.add('resizing')
+  }
+  // The canvas stretches during the gesture. Redraw only this waveform on release.
+  grip.onpointermove=e=>{
+    if(drag?.id===e.pointerId)resize(drag.start+e.clientY-drag.y)
+  }
+  grip.onpointerup=e=>{
+    if(drag?.id!==e.pointerId)return
+    const start=drag.start
+    drag=null
+    grip.classList.remove('resizing')
+    if(height!==start)commit()
+  }
+  grip.onlostpointercapture=grip.onpointercancel=e=>{
+    if(drag?.id!==e.pointerId)return
+    resize(drag.start)
+    drag=null
+    grip.classList.remove('resizing')
+  }
+  grip.onkeydown=e=>{
+    if(drag||e.altKey||e.metaKey||e.ctrlKey)return
+    const next=({ArrowUp:height+10,ArrowDown:height-10,Home:min,End:max} as Record<string,number>)[e.key]
+    if(next===undefined)return
+    e.preventDefault()
+    e.stopPropagation()
+    resize(next)
+    commit()
+  }
+}
 function bindTrack(row:HTMLElement,i:number){
   const track=session.tracks[i]
   const parent=parents[i]
@@ -675,6 +746,7 @@ function load(data:Session, current?:Setting[]){
     const row=(el('track') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement
     row.style.setProperty('--color',trackColor(i))
     bindTrack(row,i)
+    bindHeight(row,i)
     row.querySelector('b')!.textContent=track.name
     row.querySelector('b')!.title=track.name
     row.querySelector('.number')!.textContent=String(i+1).padStart(2,'0')
@@ -1035,24 +1107,6 @@ window.addEventListener('pywebviewready',()=>{
   el('stop').onclick=()=>transport(false,0)
   el('undo').onclick=()=>historyStep('undo')
   el('redo').onclick=()=>historyStep('redo')
-  let savingHeight=false
-  el('compactTracks').onclick=()=>{
-    if(savingHeight)return
-    const enabled=!session.compactTracks
-    savingHeight=true
-    compactTracks(enabled)
-    draw()
-    command(async()=>{
-      try{
-        await api.set_compact_tracks(enabled)
-        session.compactTracks=enabled
-      }catch(e){
-        compactTracks(session.compactTracks)
-        draw()
-        error(e)
-      }finally{savingHeight=false}
-    })
-  }
   el('reset').onclick=()=>resetLevels()
   el('exportMenu').addEventListener('click',()=>el('exportMenu').hidePopover())
   el('separate').onclick=()=>selectSource(selectedIndex())
@@ -1068,7 +1122,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if((e.target as HTMLElement).closest('#countOptions,#masterGain,#sidebar button,#compactTracks'))return
+    if((e.target as HTMLElement).closest('#countOptions,#masterGain,#sidebar button'))return
     const shortcut=e.key.toLowerCase()
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(shortcut)&&!document.querySelector('dialog[open]')){
       e.preventDefault()

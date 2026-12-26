@@ -214,6 +214,18 @@ class Library:
             if master_db is not None:
                 doc["master"] = master_db
 
+    def set_track_height(self, key, tid, height):
+        if height is not None and (type(height) is not int or not 74 <= height <= 480):
+            raise ValueError("Invalid track height.")
+        with self.access(key, True) as doc:
+            row = next((r for r in doc["tracks"] if r["id"] == tid), None)
+            if row is None:
+                raise ValueError("Track no longer exists.")
+            if height is None:
+                row.pop("height", None)
+            else:
+                row["height"] = height
+
     def reorder(self, key, ids, moved=None, group=None):
         with self.access(key, True) as doc:
             rows = {r["id"]: r for r in doc["tracks"]}

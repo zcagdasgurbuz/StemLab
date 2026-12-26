@@ -51,7 +51,6 @@ class Bridge:
             prefs = {}
         self._output = prefs.get("output") if isinstance(prefs.get("output"), str) else ""
         self._compact = prefs.get("compact") is True
-        self._compact_tracks = prefs.get("compact_tracks") is True
         self._closed = bool(prefs.get("closed"))
         self._frames = prefs.get("buffer")
         if self._frames not in BUFFER_SIZES:
@@ -74,27 +73,22 @@ class Bridge:
         with self._commands:
             self._preferences(self._closed, self._frames, compact=bool(compact))
 
-    def set_compact_tracks(self, enabled):
-        with self._commands:
-            self._preferences(self._closed, self._frames, compact_tracks=bool(enabled))
-
-    def _preferences(self, closed, frames, minutes=None, *, output=None, compact=None, compact_tracks=None, home=None):
+    def _preferences(self, closed, frames, minutes=None, *, output=None, compact=None, home=None):
         lib = self._library
         home = lib.home if home is None else home
         output = self._output if output is None else output
         compact = self._compact if compact is None else compact
-        compact_tracks = self._compact_tracks if compact_tracks is None else compact_tracks
         if minutes is None:
             minutes = self._minutes
-        if home != lib.home or (closed, frames, minutes, output, compact, compact_tracks) != (
-                self._closed, self._frames, self._minutes, self._output, self._compact, self._compact_tracks):
+        if home != lib.home or (closed, frames, minutes, output, compact) != (
+                self._closed, self._frames, self._minutes, self._output, self._compact):
             tmp = self._prefs.with_suffix(".tmp")
             tmp.write_text(json.dumps(dict(closed=closed, buffer=frames, idle_minutes=minutes,
-                                           output=output, compact=compact, compact_tracks=compact_tracks,
+                                           output=output, compact=compact,
                                            project_folder=str(home) if home != lib.default_home else None)), encoding="utf8")
             tmp.replace(self._prefs)
             lib.home = home
-            self._output, self._compact, self._compact_tracks = output, compact, compact_tracks
+            self._output, self._compact = output, compact
             self._closed, self._frames, self._minutes = closed, frames, minutes
 
     def _lists(self):
@@ -170,8 +164,8 @@ class Bridge:
         self._mixer.load(tracks, settings, preserve=editing, master_db=lib.master_gain(key))
         self._key, self._ids = key, [r["id"] for r in rows]
         return dict(project=key, masterDb=self._mixer.master_db, analysis=analysis.summarize(lib.analysis_rows(key)), **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
-                    compact=self._compact, compactTracks=self._compact_tracks, length=self._mixer.length, rate=RATE, settings=settings,
-                    tracks=[dict(id=k, name=t.name, instrument=r["instrument"], color=r["color"], kind=r["kind"], parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
+                    compact=self._compact, length=self._mixer.length, rate=RATE, settings=settings,
+                    tracks=[dict(id=k, name=t.name, height=r.get("height"), instrument=r["instrument"], color=r["color"], kind=r["kind"], parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
                             for k,t,r in zip(self._ids, tracks, rows)])
 
     def startup(self):
@@ -335,6 +329,12 @@ class Bridge:
             except OSError:
                 pass
             return paths
+
+    def set_track_height(self, key, tid, height):
+        with self._commands:
+            if not key or key != self._key:
+                raise ValueError("Project changed.")
+            self._library.set_track_height(key, tid, height)
 
     def reorder(self, key, ids, moved, group):
         with self._commands:

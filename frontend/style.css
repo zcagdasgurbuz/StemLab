@@ -27,11 +27,8 @@ time{font:23px Consolas,monospace;margin-left:12px}#end{font:15px Consolas,monos
 #desk{position:relative;border-radius:12px;border:1px solid var(--edge);background:#15191f;overflow:hidden}
 .row{display:grid;grid-template-columns:var(--strip) 1fr}.ruler{background:#1d2129;height:41px}
 .label{font-size:11px;letter-spacing:1.4px;color:#aeb8c6;padding:0 16px;font-weight:700}#count{color:var(--mint)}#reset{font-size:12px;font-weight:400}
-.ruler .label{gap:6px;padding:0 12px}
-#compactTracks{height:27px;font-size:12px;padding:0 7px}
-#compactTracks[aria-pressed=true]{color:var(--mint);background:#203831;border-color:#3e665a}
-.track{border-top:1px solid var(--edge);height:clamp(108px,15.4vh,156px)}
-.strip{padding:0 18px;border-left:4px solid var(--color);background:#1b1f26;display:flex;flex-direction:column;justify-content:center;gap:13px}
+.track{border-top:1px solid var(--edge);height:74px}
+.strip{padding:0 18px;border-left:4px solid var(--color);background:#1b1f26;display:flex;flex-direction:column;justify-content:center;gap:3px}
 .number{font:12px Consolas;color:var(--color)}b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;min-width:0}
 .strip .line button{height:27px;width:30px;padding:0;font-size:12px}.mute.on{background:#fca380}.solo.on{background:#f7cf71}
 .strip .line.controls{gap:17px}.controls div{flex:1.8;min-width:0}.controls div+div{flex:1}.controls small{display:flex;gap:4px;white-space:nowrap;justify-content:space-between;font-size:12px}
@@ -281,7 +278,7 @@ dialog button:disabled{opacity:.53}
 .track.selected{box-shadow:inset 0 0 0 1px #82ebc080;background:#19252a}
 .track.selected .strip{background:#213031}
 .strip{cursor:pointer}
-.handle{display:flex;cursor:grab;padding:6px 4px;color:#94a4b3;margin-left:-7px}
+.handle{display:flex;cursor:grab;padding:4px;color:#94a4b3;margin-left:-7px}
 .handle:hover{color:white}
 .source{font:600 11px 'Segoe UI';border:1px solid #526378;border-radius:5px;padding:2px 5px;color:#c1cfdf}
 .track.before{border-top:3px solid var(--mint)}
@@ -353,7 +350,6 @@ dialog button:disabled{opacity:.53}
 #trackMenu button:hover:not(:disabled){background:#303b47}
 #trackMenu hr{border:0;border-top:1px solid #36404b;margin:4px}
 .track{scroll-margin-top:calc(var(--controls-height,145px) + 6px)}
-.track.grouped .strip{gap:5px}
 .groupBar{display:flex;align-items:center;gap:5px;min-width:0}
 .context{font-size:11px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--group-color,#a2abb9)}
 .fold{font-size:11px;background:#ffffff09;color:#bfd3dc;padding:0 6px;height:21px;border:1px solid #ffffff18}
@@ -361,14 +357,15 @@ dialog button:disabled{opacity:.53}
 .track.nested .strip{position:relative;border-left-color:var(--group-color)}
 .track.nested .groupBar{padding-left:var(--indent)}
 .track.nested .groupBar:before{content:"";border:solid var(--group-color);border-width:0 0 1px 1px;width:8px;height:9px;flex:none;transform:translateY(-2px)}
-.track.grouped{height:clamp(118px,15.25vh,162px)}
-.track.grouped .controls{margin-top:3px}
-.compactTracks .track{height:74px}
-.compactTracks .track.grouped{height:94px}
-.compactTracks .track .strip{gap:3px}
-.compactTracks .track .controls{margin-top:0}
-.compactTracks .handle{padding-block:4px}
-.compactTracks .controls input{display:block;margin:7px 0 5px}
+.track.grouped{height:94px}
+.track .controls input{display:block;margin:7px 0 5px}
+.resizeTrack{position:absolute;bottom:0;right:0;width:24px;height:24px;cursor:ns-resize;touch-action:none;
+  display:grid;place-items:end;padding:4px;background:linear-gradient(135deg,transparent 35%,#10161ee6);color:#acb8c4}
+.resizeTrack::after{content:"";width:12px;height:12px;clip-path:polygon(100% 0,100% 100%,0 100%);
+  background:repeating-linear-gradient(135deg,currentColor 0 1.5px,transparent 1.5px 4px)}
+.resizeTrack:is(:hover,:focus-visible,.resizing){color:var(--mint);background:#18322e}
+.resizeTrack:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.lane:has(.resizeTrack.resizing){box-shadow:inset 0 -2px var(--mint)}
 .track.grouped .source{display:none}
 .track.grouped .groupBar{overflow:hidden}
 #analysisJob{position:sticky;bottom:0;z-index:4;padding:9px 14px;border:1px solid #31544c;border-radius:10px;background:#122621;color:var(--mint);box-shadow:0 -4px 16px #0003}

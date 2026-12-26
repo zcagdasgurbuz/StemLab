@@ -375,7 +375,10 @@ dialog button:disabled{opacity:.53}
 #job,#splitBox{padding:14px;background:#101d20;border:1px solid #294b43;border-radius:10px;margin-bottom:16px}
 #jobMeter,#choices input{accent-color:var(--mint)}
 #job{position:sticky;top:var(--controls-height);z-index:2}
+#job{flex-wrap:wrap}
+#jobName{flex:1 1 130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #jobMeter{width:24%}
+#jobElapsed{font-variant-numeric:tabular-nums}
 #choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:180px;overflow:auto;margin:10px 0}
 #choices label{display:flex;align-items:center;gap:8px;margin:0;padding:7px;cursor:pointer;overflow-wrap:anywhere}
 #choices label:hover{background:#203536}

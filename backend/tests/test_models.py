@@ -46,6 +46,47 @@ class RegistryTest(unittest.TestCase):
             manager.setup_runtime("cuda")
         setup.assert_called_once()
 
+    @patch("model_manager.cuda_check", return_value="Ready")
+    @patch("model_manager.sep.setup_runtime")
+    def test_cuda_addon_requires_nvidia_and_checks_install(self, setup, check):
+        manager = ModelManager(self.local)
+        manager.separator_devices = {"torch-cpu": "CPU"}
+        with self.assertRaisesRegex(RuntimeError, "NVIDIA"):
+            manager.setup_runtime("onnx-cuda")
+        setup.assert_not_called()
+        manager.separator_devices["torch-gpu"] = "GPU"
+        self.assertIn("ready", manager.setup_runtime("onnx-cuda"))
+        setup.assert_called_once_with("onnx-cuda")
+        check.return_value = "Driver missing"
+        with self.assertRaisesRegex(RuntimeError, "Driver missing"):
+            manager.setup_runtime("onnx-cuda")
+        self.assertFalse(manager.setting_up)
+
+    @patch("model_manager.sep.cuda_installed", return_value=True)
+    @patch("model_manager.cuda_check", return_value="Ready")
+    @patch("model_manager.subprocess.check_output", return_value='{"dml":"Ready","cpu":"Ready"}')
+    def test_cuda_preferred_and_worker_isolated(self, output, check, installed):
+        from model_manager import sep
+        manager = ModelManager(self.local)
+        manager.separator_devices = {"torch-gpu": "GPU"}
+        (manager.local / "example.json").write_text(json.dumps(self.model))
+        (manager.local / "example.onnx").touch()
+        def devices():
+            return next(m["devices"] for m in manager.catalog()["models"] if m["id"] == "new-model")
+        self.assertEqual(devices(), ["cuda", "dml", "cpu"])
+        with patch.object(manager, "_launch") as launch:
+            manager.start("new-model", "cuda")
+            cmd = launch.call_args.args[0]
+            self.assertEqual(cmd[0], str(sep.PYTHON))
+            self.assertIn("--onnx-cuda", cmd)
+            manager.start("new-model", "dml")
+            self.assertEqual(launch.call_args.args[0][0], sys.executable)
+            self.assertNotIn("--onnx-cuda", launch.call_args.args[0])
+            check.return_value = "Driver missing"
+            self.assertEqual(devices(), ["dml", "cpu"])
+            with self.assertRaises(ValueError):
+                manager.start("new-model", "cuda")
+
     def test_reliability_malformed_worker_response(self):
         manager = ModelManager(self.local)
         worker = manager.worker = Mock(stdout=["[]"])

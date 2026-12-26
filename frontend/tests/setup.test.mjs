@@ -20,3 +20,11 @@ test('CPU installation works without NVIDIA and repair is distinct from first se
   assert.match(plan(tools,8).hint,/8 models/)
   assert.match(plan({...tools,environment:true},8).hint,/repair/)
 })
+
+test('separation distinguishes first inference from completed chunks',()=>{
+  const label=runInNewContext(stripTypeScriptTypes(source)+'\nseparationLabel',{})
+  assert.match(label(0,260),/First chunk of 260/)
+  assert.match(label(1,260),/1\/260 chunks/)
+  assert.match(label(259,260),/^99%/)
+  assert.match(label(260,260),/Finalizing/)
+})

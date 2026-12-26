@@ -16,7 +16,7 @@ GRAPH = base64.b64decode(
     "AmIfCgVzdGVtcxIWChQIARIQCgIIAQoCCAEKAggCCgIIAkIECgAQCw==")
 
 
-def probe():
+def probe(cuda_only=False):
     import numpy as np
     checks = {}
     try:
@@ -36,6 +36,8 @@ def probe():
         sample = np.array([[1,2],[3,4]], dtype="float32")
         for device, provider in [("cpu","CPUExecutionProvider"), ("dml","DmlExecutionProvider"),
                                  ("cuda","CUDAExecutionProvider")]:
+            if cuda_only and device != "cuda":
+                continue
             if provider and provider not in providers:
                 checks[device] = reason
                 continue
@@ -50,4 +52,11 @@ def probe():
 
 
 if __name__ == "__main__":
-    print(json.dumps(probe()), flush=True)
+    cuda_only = sys.argv[1:] == ["--onnx-cuda"]
+    if cuda_only:
+        from model_worker import enable_cuda
+        enable_cuda()
+    checks = probe(cuda_only)
+    print(json.dumps(checks), flush=True)
+    if cuda_only and checks["cuda"] != "Ready":
+        sys.exit(1)

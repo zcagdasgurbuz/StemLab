@@ -9,6 +9,24 @@ from model_registry import discover
 from processors import BUILTIN, WPE_ID, options, shapes, adapt, wpe
 
 
+def enable_cuda():
+    """Use the isolated GPU wheel only inside the dedicated separator subprocess."""
+    import os
+    packages = Path(__file__).resolve().parents[1] / "Cache/onnx-cuda"
+    lib = Path(sys.prefix) / "Lib/site-packages/torch/lib"
+    if not (lib / "cudart64_13.dll").is_file() or not (packages / "onnxruntime").is_dir():
+        raise RuntimeError("Install NVIDIA separator and ONNX CUDA in Models > Setup.")
+    sys.path.insert(0, str(packages))
+    os.environ["PATH"] = str(lib) + os.pathsep + os.environ.get("PATH", "")
+    # Retain the directory handle for delayed DLL loads throughout inference.
+    global _dll_directory
+    _dll_directory = os.add_dll_directory(str(lib))
+    import onnxruntime as ort
+    if not Path(ort.__file__).resolve().is_relative_to(packages):
+        raise RuntimeError("Unexpected ONNX Runtime. Repair ONNX CUDA in Models > Setup.")
+    ort.preload_dlls(directory=str(lib))
+
+
 def load(item, device):
     rt = item["record"]["runtime"]
     count = len(item["stems"])
@@ -27,7 +45,12 @@ def load(item, device):
     options.intra_op_num_threads = 4
     options.enable_mem_pattern = False
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    session = ort.InferenceSession(str(item["path"]), sess_options=options, providers=[provider])
+    providers = [provider]
+    if device == "cuda" and item["id"] == "mvsep-mega-53":
+        # Tested with Mega 53. Keep full FP32 and avoid exhaustive convolution tuning.
+        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+        providers = [(provider, {"use_tf32": "0", "cudnn_conv_algo_search": "HEURISTIC"})]
+    session = ort.InferenceSession(str(item["path"]), sess_options=options, providers=providers)
     session.disable_fallback()
     if session.get_providers()[0] != provider:
         raise RuntimeError("The selected device failed to initialize.")
@@ -48,6 +71,9 @@ def load(item, device):
 
 if __name__ == "__main__":
     try:
+        if sys.argv[1:2] == ["--onnx-cuda"]:
+            enable_cuda()
+            del sys.argv[1]
         folder, key, device = sys.argv[1:]
         item = BUILTIN if key == WPE_ID else discover(Path(folder))[0][key]
         if key == WPE_ID:

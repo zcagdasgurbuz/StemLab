@@ -38,7 +38,8 @@ class SeparationTest(unittest.TestCase):
                 self.assertEqual(rate, RATE)
                 np.testing.assert_allclose(out, data/2, atol=1e-6)
                 self.assertFalse((self.folder / "1.wav").exists())
-                self.assertEqual(steps[-1], (len(steps), len(steps)))
+                total = (length + 7) // 8 + 1
+                self.assertEqual(steps, [(i, total) for i in range(total + 1)])
 
     def test_invalid_output(self):
         sf.write(self.source, np.zeros(20), RATE)

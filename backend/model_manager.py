@@ -12,7 +12,20 @@ from threading import RLock, Thread, Timer, current_thread
 from model_registry import discover, KNOWN_MODELS, APP_MODELS
 
 
-LABELS = {"dml": "GPU · DirectML", "cuda": "GPU · CUDA", "cpu": "CPU"}
+LABELS = {"cuda": "GPU · CUDA", "dml": "GPU · DirectML", "cpu": "CPU"}
+
+
+def cuda_check():
+    try:
+        result = subprocess.run(sep.cuda_command("runtime_probe.py"), capture_output=True,
+                                timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+        checks = json.loads(result.stdout.splitlines()[-1])
+        status = checks.get("cuda") or "CUDA check failed"
+        if result.returncode and status == "Ready":
+            return "CUDA check failed"
+        return status
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError, AttributeError):
+        return "CUDA check failed. Check the NVIDIA driver and repair ONNX CUDA."
 
 
 def diagnostics():
@@ -21,10 +34,13 @@ def diagnostics():
             [sys.executable, "-X", "utf8", str(Path(__file__).with_name("runtime_probe.py"))],
             timeout=25, creationflags=subprocess.CREATE_NO_WINDOW,
             stderr=subprocess.DEVNULL, text=True, encoding="utf8")
-        return json.loads(output.strip().splitlines()[-1])
+        checks = json.loads(output.strip().splitlines()[-1])
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        return {"cpu": "Runtime check failed. Check installation, then refresh.",
+        checks = {"cpu": "Runtime check failed. Check installation, then refresh.",
                 "dml": "Not verified", "cuda": "Not verified"}
+    if sep.cuda_installed():
+        checks["cuda"] = cuda_check()
+    return checks
 
 
 def gpu_memory():
@@ -110,11 +126,19 @@ class ModelManager:
         with self.lock:
             if self.closed or self.worker or self.setting_up:
                 raise RuntimeError("Finish the current model operation first.")
-            if self.separator_devices:
+            if device == "onnx-cuda":
+                if "torch-gpu" not in (self.separator_devices or {}):
+                    raise RuntimeError("Set up the NVIDIA separator before installing ONNX CUDA.")
+            elif self.separator_devices:
                 raise RuntimeError("The separator is already available.")
             self.setting_up = True
         try:
             sep.setup_runtime(device)
+            if device == "onnx-cuda":
+                result = cuda_check()
+                if result != "Ready":
+                    raise RuntimeError(result)
+                return "ONNX CUDA is ready for local models."
             self.separator_devices = sep.probe()
             if not self.separator_devices:
                 raise RuntimeError("Installation finished but the separator check failed. See Cache/separator-setup.log.")
@@ -194,8 +218,9 @@ class ModelManager:
             if not item or device not in item["devices"] or (not builtin and device not in (self.choices or {})):
                 raise ValueError("Refresh the model list and choose a valid model and device.")
             self.item = item
-            self._launch([sys.executable, "-X", "utf8", str(Path(__file__).with_name("model_worker.py")),
-                          str(item["path"].parent), key, device], key, device, "Loading")
+            command = (sep.cuda_command("model_worker.py") if device == "cuda" and sep.cuda_installed()
+                       else [sys.executable, "-X", "utf8", str(Path(__file__).with_name("model_worker.py"))])
+            self._launch([*command, str(item["path"].parent), key, device], key, device, "Loading")
 
     def _clean_download(self, worker):
         # The process has exited. Never touch completed files or another PID's partials.

@@ -1,3 +1,9 @@
+function separationLabel(done:number,total:number){
+  if(!done)return 'First chunk of '+total+' (may take several minutes)'
+  if(done===total)return 'Finalizing audio...'
+  return Math.floor(100*done/total)+'% · '+done+'/'+total+' chunks'
+}
+
 type Catalog = {
   tools:{uv:boolean,powershell:boolean,script:boolean,environment:boolean,nvidia:boolean}
   models:{id:string,name:string,stems:string[],size:number,source:string,location:string,category:string,architecture:string,engine:string,description:string,tags:string[],defaults:string[],devices:string[],license:string,params:Record<string,number>,channels:number,rate:number}[]
@@ -49,21 +55,25 @@ function bindModels(){
   el('setupInstalled').onclick=()=>view('libraryView')
   el('setupBrowse').onclick=()=>view('availableView')
   el('setupFolders').onclick=()=>view('foldersView')
-  installRuntime.onclick=async()=>{
+  const installCuda=el('installCuda') as HTMLButtonElement
+  installRuntime.onclick=()=>install(runtimeDevice.value)
+  installCuda.onclick=()=>install('onnx-cuda')
+  async function install(target:string){
+    const addon=target==='onnx-cuda'
     if(updating||installing||loading||ready||separating)return
     installing=updating=true
     clearTimeout(timer)
-    el('runtimeOptions').hidden=el('setupLog').hidden=true
+    el('cudaOptions').hidden=el('runtimeOptions').hidden=el('setupLog').hidden=true
     el('runtimeMeter').hidden=false
     refresh.disabled=true
     el('modelTabs').inert=el('setupView').querySelector('section')!.inert=true
     el('runtimeStatus').classList.remove('warning')
-    text('runtimeStatus','Installing and checking the separator. You can close this panel and continue mixing.')
+    text('runtimeStatus',addon?'Installing and checking ONNX CUDA…':'Installing and checking the separator. You can close this panel and continue mixing.')
     try{
-      text('runtimeStatus',await api.model_setup(runtimeDevice.value))
+      text('runtimeStatus',await api.model_setup(target))
     }catch(e){
       el('runtimeStatus').classList.add('warning')
-      text('runtimeStatus','Separator setup failed. '+feedback(e))
+      text('runtimeStatus',(addon?'ONNX CUDA setup failed. ':'Separator setup failed. ')+feedback(e))
       el('setupLog').hidden=!String(e).includes('separator-setup.log')
     }finally{
       installing=updating=false
@@ -202,7 +212,7 @@ function bindModels(){
     if(state.device)device.value=state.device
     category.disabled=filter.disabled=key.disabled=device.disabled=active
     prepare.disabled=active||!key.value||!device.value
-    installRuntime.disabled=active
+    installCuda.disabled=installRuntime.disabled=active
     text('installRuntime',active?'Unload the current model first':'Install separator')
     release.disabled=!active
     refresh.disabled=active
@@ -335,15 +345,17 @@ function bindModels(){
     for(const check of catalog.checks)row('providerChecks',check.name,check.result)
     const status=(name:string,info:string,ok:boolean)=>row('checks',name,info).classList.add(ok?'ready':'missing')
     analysisChecks(downloads)
-    status('Local ONNX support',[cpu?'CPU':'',gpu?'GPU':''].filter(Boolean).join(' + ')||'Not installed',cpu||gpu)
+    status('Local ONNX support',[cpu?'CPU':'',catalog.devices.cuda?'CUDA':'',catalog.devices.dml?'DirectML':''].filter(Boolean).join(' + ')||'Not installed',cpu||gpu)
     status('Separator',catalog.devices['torch-gpu']?'CPU + CUDA':downloads?'CPU':tools.environment?'Check failed':'Not installed',downloads)
-    el('separatorGuide').hidden=downloads
-    text('separatorTitle',tools.environment?'Repair separator setup':'Set up model downloads')
+    const addon=!!catalog.devices['torch-gpu']&&!catalog.devices.cuda
+    el('separatorGuide').hidden=downloads&&!addon
+    text('separatorTitle',addon?'Accelerate local ONNX models':tools.environment?'Repair separator setup':'Set up model downloads')
     const plan=separatorPlan(tools,catalog.available.length)
-    el('getUv').hidden=plan.step!=='uv'
-    el('runtimeOptions').hidden=plan.step!=='install'
+    el('getUv').hidden=addon?tools.uv:plan.step!=='uv'
+    el('cudaOptions').hidden=!addon||!tools.uv
+    el('runtimeOptions').hidden=addon||plan.step!=='install'
     runtimeDevice.value=tools.nvidia?'cuda':'cpu'
-    text('toolHint',plan.hint)
+    text('toolHint',addon?(tools.uv?'CUDA becomes the default after a successful test.':'Install uv and restart StemLab to enable setup.'):plan.hint)
     text('runtimeHelp',gpu&&!cpu?'GPU processing is available. CPU support is optional.':cpu&&gpu?'CPU and GPU are available. You only need one GPU provider.':
       !cpu?'CPU support is missing. Follow the installation steps below.':
       'CPU is available. For GPU acceleration, install DirectML or configure CUDA.')
@@ -356,7 +368,7 @@ function bindModels(){
   async function change(action:'refresh'|'load'|'unload'|'install',folder?:number|null,model?:string,probe=false){
     if(updating)return
     updating=true
-    installRuntime.disabled=true
+    installCuda.disabled=installRuntime.disabled=true
     el('scanStatus').hidden=action!=='refresh'
     dialog.classList.toggle('scanning',action==='refresh')
     start.disabled=true
@@ -368,13 +380,15 @@ function bindModels(){
       if(action==='refresh'){
         const oldKey=key.value, oldDevice=device.value
         if(folder!==undefined)await api.model_folder(folder)
+        const hadCuda=!!catalog?.devices.cuda
         catalog=await api.model_catalog(probe)
         filter.value=''
         category.replaceChildren(new Option('All categories',''),...Array.from(new Set(catalog.models.map(m=>m.category))).sort().map(c=>new Option(c,c)))
         deviceModel=''
         listModels(downloading?(await api.model_status()).key||oldKey:oldKey)
         details()
-        if(Array.from(device.options).some(o=>o.value===oldDevice))device.value=oldDevice
+        if(!hadCuda&&catalog.devices.cuda&&Array.from(device.options).some(o=>o.value==='cuda'))device.value='cuda'
+        else if(Array.from(device.options).some(o=>o.value===oldDevice))device.value=oldDevice
         text('modelWarning',catalog.warnings.join(' · '))
         setup()
         available()
@@ -452,11 +466,14 @@ function bindModels(){
     clearTimeout(timer)
     el('job').hidden=false
     text('jobName','Processing '+track.name)
-    text('jobInfo','Starting...')
+    const started=performance.now()
+    text('jobElapsed','0:00')
+    text('jobInfo','Preparing audio...')
     meter.removeAttribute('value')
     try{
       const params=Object.fromEntries(Array.from(document.querySelectorAll<HTMLInputElement>('#parameters input'),input=>[input.name,Number(input.value)]))
       await api.split_start(track.id,names,params)
+      text('jobInfo','Processing audio...')
       while(!cancelling){
         await new Promise(resolve=>setTimeout(resolve,350))
         if(busy||cancelling)continue
@@ -485,10 +502,14 @@ function bindModels(){
           return
         }
         if(s.status!=='Separating')throw Error(s.error||'Worker stopped.')
+        text('jobElapsed',clock((performance.now()-started)/1000))
         if(s.total){
-          meter.max=s.total
-          meter.value=s.done||0
-          text('jobInfo',Math.round(100*meter.value/meter.max)+'%')
+          const done=s.done||0
+          if(done){
+            meter.max=s.total
+            meter.value=done
+          }
+          text('jobInfo',separationLabel(done,s.total))
         }
       }
       await api.split_cancel()

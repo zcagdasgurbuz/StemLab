@@ -60,7 +60,9 @@ Recheck **Models → Setup**. For other environments see [ONNX Runtime installat
 
 ## Runtime choices
 
-The Python worker uses the ONNX Runtime package in the active interpreter. The Windows requirements select onnxruntime-directml, which includes CPU support. Install a single ONNX Runtime variant in the project virtual environment. CUDA is an alternative if its provider and compatible NVIDIA libraries are installed.
+The Python worker uses the ONNX Runtime package in the active interpreter. The Windows requirements select onnxruntime-directml, which includes CPU support. Install a single ONNX Runtime variant in the project virtual environment. For NVIDIA acceleration, install the NVIDIA GPU separator in **Models > Setup**, then choose **Install ONNX CUDA** in the same panel. Existing NVIDIA separator installations only need the second step. The optional Windows x64 Python 3.12 wheel (about 151 MiB) lives in `Cache/onnx-cuda`. Its worker reuses CUDA 13 and cuDNN 9 from the separator. It leaves the desktop and separator ONNX packages unchanged.
+
+StemLab checks CUDA with a small inference before offering it first on compatible local models. DirectML and CPU remain selectable. If the check fails, see provider details under Setup, verify the NVIDIA driver and click Refresh. For MVSep Mega 53, prefer CUDA or CPU if DirectML is slow. All 53 outputs are computed even when you save just one.
 
 ## Discovery
 

@@ -203,6 +203,10 @@
         <p>Downloads Python packages into StemLab's separate environment. CUDA can require several GB. Keep StemLab open until setup finishes.</p>
         <button id="installRuntime">Install separator</button>
       </div>
+      <div id="cudaOptions" hidden>
+        <p>Use the NVIDIA separator’s libraries for local ONNX models, including MVSep Mega 53. The optional runtime downloads about 151 MiB.</p>
+        <button id="installCuda">Install ONNX CUDA</button>
+      </div>
       <progress id="runtimeMeter" aria-label="Installing separator" hidden></progress>
     </section>
     <p id="runtimeStatus" role="status"></p>
@@ -237,7 +241,7 @@
       <pre>py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\StemLab.cmd</pre>
-      <p>The project requirements include CPU and DirectML. Use one ONNX Runtime package per environment. CUDA requires a separate compatible setup. Restart StemLab and click Refresh.</p>
+      <p>The project requirements include CPU and DirectML. Use one ONNX Runtime package per environment. For NVIDIA, install the CUDA separator and then ONNX CUDA in Setup.</p>
       <div class="line guides"><button data-link="python">Python</button><button data-link="runtime">ONNX Runtime</button><button data-link="cuda">CUDA guide</button></div>
       </details>
     </details>
@@ -381,7 +385,7 @@
   </div>
 </div>
 </div>
-<div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
+<div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><small id="jobElapsed" aria-label="Elapsed time"></small><button id="jobCancel">Cancel</button></div>
 <div id="analysisOverview" hidden>
   <div class="line"><h2 id="reportName"></h2><span class="space"></span><small id="reportLength"></small></div>
   <div id="reportMetrics"></div>

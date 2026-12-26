@@ -23,6 +23,7 @@ def separate(infer, model, source, destination, names, progress, strength=100):
         files = [stack.enter_context(sf.SoundFile(Path(destination)/f"{j}.wav", "w",
                                                   RATE, 2, subtype="FLOAT"))
                  for j in range(len(names))]
+        progress(0, total)  # The first inference can take minutes on large models.
         tail = None
         for i in range(total):
             start = i * hop

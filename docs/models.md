@@ -32,6 +32,8 @@ This creates a private Python 3.12 environment in `Cache/separator-env`. The app
 3. Select a track and choose **Process → Installed**. Load the model and choose outputs. Try HTDemucs 6s on a full mix, then DrumSep on its drums child. Use De-Reverb or DeNoise on an isolated track.
 4. Unload before switching. Inference works offline. The worker reads the entire input into RAM, so very long recordings can require substantial memory. Inference progress is indeterminate.
 
+**HTDemucs FT** uses four fine-tuned models for vocals, drums, bass and other. The download is about 321 MiB. Allow roughly four times the processing time of standard HTDemucs. Choose HTDemucs 6s if you need separate guitar and piano tracks.
+
 The curated list in `backend/separator_models.json` uses [audio-separator 0.49.2](https://github.com/nomadkaraoke/python-audio-separator) and [UVR metadata](https://github.com/TRvlvr/application_data). Each entry lists the primary file first and pins all supporting files. Use the package's published SHA-256 values for weights and YAML. Review any upstream metadata changes before updating hashes. Output names are lowercase with spaces mapped to hyphens. Test a new entry against real audio before relying on it. Model licenses are separate from the runtime license.
 
 ## Runtime checks and installation

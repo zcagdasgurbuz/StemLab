@@ -1,4 +1,4 @@
 interface:
   display_name: "Stems to Guitar Pro"
-  short_description: "Turn audio stems into playable, checked GP5 scores"
-  default_prompt: "Use $stem-to-guitar-pro to transcribe my attached stems into one editable GP5 with a track for each instrument."
+  short_description: "Transcribe stems into playable Guitar Pro 8 scores"
+  default_prompt: "Use $stem-to-guitar-pro to transcribe my attached stems into one editable Guitar Pro 8 file. Choose RSE sounds for this recording, check fingering by phrase and sync the supplied mix."

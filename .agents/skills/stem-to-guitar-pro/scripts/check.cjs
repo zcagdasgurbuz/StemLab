@@ -1,12 +1,14 @@
-/* Independent GP5 reader. Usage: node check.cjs file.gp5 [expected-track-count] */
+/* Independent notation reader. Usage: node check.cjs file.gp [expected-track-count] */
 const fs = require("node:fs");
 const path = require("node:path");
 const at = require(require.resolve("@coderline/alphatab", {
-  paths: [__dirname, process.cwd(), path.resolve("Cache/gp-check")]
+  paths: [__dirname, process.cwd(), path.resolve(__dirname, "../../../../Cache/gp-check"), path.resolve("Cache/gp-check")]
 }));
 const [, , file, count] = process.argv;
 const score = at.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(fs.readFileSync(file)));
 const bars = score.masterBars;
+console.log("Embedded audio bytes", score.backingTrack?.rawAudioFile?.length ?? 0,
+            "sync points", bars.reduce((n,b)=>n+(b.syncPoints?.length ?? 0),0));
 const errors = [];
 if (!bars.length || !score.tracks.length) errors.push("Empty score");
 if (count && score.tracks.length !== Number(count)) errors.push("Unexpected track count");

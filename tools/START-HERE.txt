@@ -7,10 +7,30 @@ StemLab @VERSION@ | Windows x64
    Visual C++ x64 Redistributable from https://aka.ms/vs/17/release/vc_redist.x64.exe
 3. Open a folder of stems, or create a project and add a recording.
 
-Python and the interface are included. Models are optional. For separation,
-open Models > Setup, install the separator, then choose a model in Browse.
-That setup downloads additional packages and needs an internet connection.
+FIRST SPLIT
+Python and the interface are included. Mixing existing stems needs no models.
+For a new separation, connect to the internet and open Models > Setup.
+
+1. Choose NVIDIA GPU (CUDA) and CPU if you have a compatible NVIDIA card.
+   Otherwise choose CPU. Click Install separator and wait for it to finish.
+2. In Browse, download HTDemucs 6s for guitar, piano, vocals, drums, bass
+   and other. For a backing track, try UVR Instrumental HQ 3 instead.
+3. In the mixer, select the recording and click Process. In Installed,
+   select the model you downloaded. Under Run on, choose PyTorch CUDA
+   if offered, otherwise CPU. Click Load model.
+4. Check the outputs to keep. For a backing track, check only instrumental.
+   Click Process. The original is muted and can be unmuted at any time.
+
+LOCAL ONNX FILES
+Already have a compatible ONNX file? In Models > Folders, add the folder
+containing it and click Refresh. CPU and DirectML are included.
+For NVIDIA acceleration, complete step 1 with NVIDIA selected, then choose
+Install ONNX CUDA in Setup. Select GPU - CUDA under Run on for local models.
+For MVSep Mega 53, prefer CUDA or try CPU if DirectML is slow. Select at
+least one instrument. Some outputs overlap, so avoid selecting everything.
+
 Keep this folder in place once you install optional environments.
+See docs\models.md for model filenames, device choices and troubleshooting.
 
 Keep backups of your projects. Alpha builds may contain bugs.
 Projects default to Documents\StemLab. Settings live in %LOCALAPPDATA%\StemLab.

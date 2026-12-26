@@ -28,3 +28,24 @@ test('separation distinguishes first inference from completed chunks',()=>{
   assert.match(label(259,260),/^99%/)
   assert.match(label(260,260),/Finalizing/)
 })
+
+const hint=runInNewContext(stripTypeScriptTypes(source)+'\ndeviceHint',{})
+
+test('Mega 53 explains DirectML speed and only recommends available devices',()=>{
+  const mega={id:'mvsep-mega-53',devices:['dml','cpu']}
+  assert.match(hint(mega,'dml',false),/Try CPU/)
+  assert.doesNotMatch(hint(mega,'cpu',false),/Try DirectML/)
+  assert.match(hint(mega,'dml',true),/Setup/)
+  mega.devices.unshift('cuda')
+  assert.match(hint(mega,'dml',true),/Choose GPU · CUDA/)
+  assert.match(hint(mega,'cuda',true),/ONNX CUDA/)
+})
+
+test('Browse devices and built-in processing have distinct guidance',()=>{
+  const m={devices:['torch-cpu','torch-gpu']}
+  assert.match(hint(m,'torch-gpu',true),/PyTorch CUDA/)
+  assert.match(hint({architecture:'MDX-Net',devices:['torch-cpu']},'torch-cpu',true),/CPU only/)
+  assert.match(hint(m,'local',false),/without a model download/)
+  assert.match(hint(m,'',false),/Setup/)
+  assert.equal(hint(undefined,'',false),'')
+})

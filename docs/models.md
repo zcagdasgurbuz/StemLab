@@ -4,6 +4,30 @@ Open Models in the sidebar. Choose a model and device, then Load model. Only one
 
 Loaded means session initialization completed. The first inference can allocate additional device memory and take longer. The monitor uses nvidia-smi and shows total usage on the first NVIDIA card, including other applications. It cannot attribute memory to a single job.
 
+## Which model should I choose?
+
+| Goal | Select this source | Model | Outputs to keep |
+| --- | --- | --- | --- |
+| Split a song into four parts | Full mix | HTDemucs | Vocals, drums, bass and other |
+| Get guitar or piano separately | Full mix | HTDemucs 6s or a local BS RoFormer SW file | Guitar, piano or all six parts |
+| Make a backing track without vocals | Full mix | UVR Instrumental HQ 3 | Instrumental only |
+| Separate a drum kit | Drums from a previous split | DrumSep | Kick, snare, toms, hi-hat (hh), ride or crash |
+| Reduce room echo | Isolated stem | De-Reverb | Dry |
+| Find a particular instrument | Full mix or a stem containing it | Local MVSep Mega 53 file | Start with one specific output such as harmonica or acoustic guitar |
+
+In the mixer, select the source and click **Process**. Check the track name at the top. In **Installed**, choose the model and **Run on** device, then **Load model**. Select the outputs to keep and click **Process**. Filtering only hides names. Choose **None** first to clear all selections. The original stays in the project, muted.
+
+Mega 53 starts with no outputs checked. It computes all 53 categories even if you save just one. Audition **guitar** and **acoustic guitar** separately before combining them. They may contain the same sound, and two nylon guitars can land in the same output.
+
+## Which device should I choose?
+
+| Model source | NVIDIA GPU | Other systems |
+| --- | --- | --- |
+| **Browse** downloads | In **Setup**, choose **NVIDIA GPU (CUDA) and CPU** and click **Install separator**. Select **GPU - PyTorch CUDA** when offered. | Install the CPU separator and choose **CPU - audio-separator**. Some models only offer CPU. |
+| Local ONNX file in **Folders** | After installing the NVIDIA separator, choose **Install ONNX CUDA** in **Setup**. Select **GPU · CUDA** in **Installed**. | Use **GPU · DirectML** when available or **CPU**. Both are included in the Windows ZIP. |
+
+If **Local ONNX support** already shows **CUDA**, skip the extra install. For Mega 53 on NVIDIA, prefer CUDA. If DirectML stalls on the first chunk, cancel and try CPU. To change devices after loading, choose **Unload** first. A CUDA option for the separator alone does not enable CUDA for local ONNX files.
+
 ## Download and install
 
 1. For direct model downloads, open **Models > Browse**. For existing ONNX files, open **Models > Folders**.

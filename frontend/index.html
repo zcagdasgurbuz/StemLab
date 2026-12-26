@@ -138,6 +138,17 @@
     <button data-view="foldersView">Folders</button>
     <button data-view="setupView">Setup</button>
   </div>
+  <details id="modelGuide">
+    <summary>Which model should I choose?</summary>
+    <dl>
+      <dt>Full song</dt><dd>Start with <b>HTDemucs</b> for vocals, bass, drums and other. Choose <b>HTDemucs 6s</b> to get guitar and piano too.</dd>
+      <dt>Backing track</dt><dd>Choose <b>UVR Instrumental HQ 3</b> and keep only <b>instrumental</b>.</dd>
+      <dt>Drum parts</dt><dd>Split the song first, then select the drums track and run <b>DrumSep</b>.</dd>
+      <dt>Room echo</dt><dd>Run <b>De-Reverb</b> on an isolated track and keep the dry output.</dd>
+      <dt>Specific instrument</dt><dd>For <b>MVSep Mega 53</b>, add the folder containing mvsep_mega_53.onnx in <b>Folders</b>, then Refresh. The model groups sounds by instrument, so two players may share one output.</dd>
+    </dl>
+    <p>Use <b>Setup</b> to enable downloads, then <b>Browse</b> for the first four tasks. In the mixer, select a source track and click <b>Process</b> to choose outputs.</p>
+  </details>
   <small id="modelWarning" role="alert"></small>
   <div id="scanStatus" role="status" hidden><progress></progress> Checking models and devices...</div>
   <div id="libraryView">
@@ -151,13 +162,15 @@
   <small id="modelInfo"></small>
   <details id="stemDetails"><summary>Output tracks</summary><small id="stemNames"></small></details>
   <label for="device">Run on</label>
-  <select id="device"></select>
+  <select id="device" aria-describedby="deviceHint"></select>
+  <small id="deviceHint" role="status"></small>
   <div class="line modelActions"><small id="loadStatus" role="status"></small><span class="space"></span><button id="release">Unload</button><button id="prepare">Load model</button></div>
   <small id="switchHint" hidden>Unload to switch processors.</small>
   <div id="splitBox" hidden>
     <div id="parameters"></div>
     <div id="outputPicker">
     <div class="line"><b>Output tracks</b><button id="allStems">All</button><button id="noStems">None</button></div>
+    <small id="outputHint"></small>
     <input id="findStem" type="search" placeholder="Filter instruments" aria-label="Filter instruments">
     <div id="choices"></div>
     </div>
@@ -200,7 +213,7 @@
       <div id="runtimeOptions">
         <label for="runtimeDevice">Processing device</label>
         <select id="runtimeDevice"><option value="cpu">CPU (smaller download)</option><option value="cuda">NVIDIA GPU (CUDA) and CPU</option></select>
-        <p>Downloads Python packages into StemLab's separate environment. CUDA can require several GB. Keep StemLab open until setup finishes.</p>
+        <p>Choose NVIDIA GPU for a compatible NVIDIA card, or CPU for other systems. This enables Browse models. For local ONNX files on NVIDIA, install ONNX CUDA here after setup. CUDA can require several GB.</p>
         <button id="installRuntime">Install separator</button>
       </div>
       <div id="cudaOptions" hidden>

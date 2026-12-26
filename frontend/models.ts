@@ -28,6 +28,26 @@ function separatorPlan(tools:Catalog['tools'],count:number){
     'Install the separator once to use the '+count+' models in Browse. Choose CPU for the smaller download.'}
 }
 
+function deviceHint(item:Catalog['models'][number]|undefined,device:string,nvidia:boolean){
+  if(!item)return ''
+  if(!device)return 'Open Setup to check which devices are available.'
+  if(device==='local')return 'Runs on CPU without a model download.'
+  if(device==='torch-gpu')return 'PyTorch CUDA uses your NVIDIA GPU for this Browse model.'
+  if(device==='torch-cpu'){
+    if(item.architecture==='MDX-Net')return 'This Browse model runs on CPU only in StemLab.'
+    return item.devices.includes('torch-gpu')?'Choose PyTorch CUDA for NVIDIA acceleration, or keep CPU to free GPU memory.':'CPU works without a dedicated GPU.'
+  }
+  if(device==='cuda')return 'Recommended for NVIDIA. This local model uses ONNX CUDA.'
+  if(item.devices.includes('cuda'))return device==='dml'&&item.id==='mvsep-mega-53'?
+    'DirectML can be very slow with Mega 53. Choose GPU · CUDA instead.':'Choose GPU · CUDA for NVIDIA acceleration.'
+  if(device==='cpu'&&item.id==='mvsep-mega-53')
+    return 'CPU is a good fallback for Mega 53 if DirectML is slow.'+(nvidia?' For CUDA, check Models > Setup.':'')
+  if(device==='dml'&&item.id==='mvsep-mega-53'&&item.devices.includes('cpu'))
+    return 'DirectML can be very slow with Mega 53. Try CPU.'+(nvidia?' For CUDA, check Models > Setup.':'')
+  if(device==='dml')return 'DirectML uses your GPU.'+(nvidia?' For ONNX CUDA, check Models > Setup.':'')
+  return item.devices.includes('dml')?'CPU keeps the GPU free. Try DirectML for GPU acceleration.':'Runs on CPU.'
+}
+
 function bindModels(){
   const dialog=el('modelPanel') as HTMLDialogElement
   const key=el('modelKey') as HTMLSelectElement
@@ -92,7 +112,7 @@ function bindModels(){
     const list=el('availableModels')
     list.replaceChildren()
     for(const m of catalog.available.filter(m=>matchesQuery(m,browse.value))){
-      const line=row('availableModels',m.name,[m.architecture,...m.stems].join(' · '))
+      const line=row('availableModels',m.name,[m.description,...m.stems].join(' · '))
       actionButton(line,m.size?'Installed':'Download',()=>change('install',undefined,m.id))
       const button=line.querySelector('button')!
       if(m.size||!m.devices.length)button.dataset.locked='1'
@@ -130,7 +150,10 @@ function bindModels(){
     if(rendered===item.id)return
     rendered=item.id
     el('outputPicker').hidden=item.stems.length===1
-    text('resultHint',item.stems.length===1?'Adds a new track and mutes the source.':'Outputs replace the source in playback.')
+    text('resultHint','Adds new tracks and mutes the original. You can unmute it later.')
+    text('outputHint',item.id==='mvsep-mega-53'?
+      'Select at least one output. All 53 are computed. Save only what you need, as broad and specific parts like guitar and acoustic guitar can overlap.':
+      'Keep the tracks you want. Filtering does not clear checked outputs.')
     el('parameters').replaceChildren()
     for(const [param,value] of Object.entries(item.params)){
       const input=document.createElement('input'),label=document.createElement('label'),out=document.createElement('output')
@@ -168,6 +191,12 @@ function bindModels(){
     for(const c of inputs())c.checked=id==='allStems'
     count()
   }
+  function updateDeviceHint(){
+    const item=catalog.models.find(m=>m.id===key.value)
+    text('deviceHint',deviceHint(item,device.value,catalog.tools.nvidia))
+    el('deviceHint').dataset.slow=String(item?.id==='mvsep-mega-53'&&device.value==='dml')
+  }
+  device.onchange=updateDeviceHint
   function details(){
     const item=catalog.models.find(m=>m.id===key.value)
     if(deviceModel!==key.value){
@@ -177,6 +206,7 @@ function bindModels(){
       if(item?.devices.includes(old))device.value=old
     }
     prepare.disabled=ready||loading||!item||!device.value
+    updateDeviceHint()
     text('modelDescription',item?.description||'')
     text('modelInfo',item?
       [item.source,item.engine==='wpe'?'Local DSP':item.engine==='audio-separator'?'PyTorch / ONNX Runtime':'ONNX',item.architecture,
@@ -209,7 +239,7 @@ function bindModels(){
       state.status==='Installed'?name+' installed. Select it in Installed.':'Models download once. Audio stays on this computer.'))
     el('availableModels').querySelectorAll('button').forEach(b=>b.disabled=active||!!b.dataset.locked)
     details()
-    if(state.device)device.value=state.device
+    if(state.device&&device.value!==state.device){device.value=state.device;updateDeviceHint()}
     category.disabled=filter.disabled=key.disabled=device.disabled=active
     prepare.disabled=active||!key.value||!device.value
     installCuda.disabled=installRuntime.disabled=active
@@ -254,6 +284,7 @@ function bindModels(){
     finally{schedule()}
   }
   function view(id:string){
+    el('modelGuide').hidden=id!=='libraryView'&&id!=='availableView'
     for(const tab of document.querySelectorAll<HTMLButtonElement>('#modelTabs button')){
       const active=tab.dataset.view===id
       tab.setAttribute('aria-pressed',String(active))
@@ -389,6 +420,7 @@ function bindModels(){
         details()
         if(!hadCuda&&catalog.devices.cuda&&Array.from(device.options).some(o=>o.value==='cuda'))device.value='cuda'
         else if(Array.from(device.options).some(o=>o.value===oldDevice))device.value=oldDevice
+        updateDeviceHint()
         text('modelWarning',catalog.warnings.join(' · '))
         setup()
         available()

@@ -65,6 +65,8 @@ For a launcher without a terminal window, run `.\Build-Launcher.ps1` once, then 
 3. In **Browse**, download **HTDemucs** for a four-part split. Skip this step if you already have a separation model.
 4. Select the recording, choose **Process**, load the model, and pick the parts you want. StemLab mutes the original so you can hear the new stems together.
 
+**Choosing a device?** For Browse models, select **GPU - PyTorch CUDA** when available or use CPU. For local ONNX files on NVIDIA, install the NVIDIA separator followed by **Install ONNX CUDA** in **Models → Setup**, then choose **GPU · CUDA**. DirectML and CPU are included for local ONNX models. See [which model and outputs to choose](docs/models.md#which-model-should-i-choose) for guitar, backing tracks, drums and Mega 53.
+
 For transcription, run **Analyze → Notes** on an isolated part before choosing **Export → Guitar Pro (.gp5)**. Treat the result as a starting point. Check the rhythm, pitches, and fingerings by ear, especially in dense passages.
 
 ## Documentation

@@ -42,7 +42,7 @@ class FolderTests(unittest.TestCase):
         moved = lib.folder(key).rename(self.root / "Moved.stemlab")
         key = lib.open_folder(moved)
         self.assertEqual(len(lib.projects()), 1)
-        self.assertEqual(lib.folder(key), moved)
+        self.assertTrue(lib.folder(key).samefile(moved))
         lib.activate(key)
         with lib.access(key, True) as doc:
             doc["master"] = -4

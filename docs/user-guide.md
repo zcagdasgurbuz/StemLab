@@ -106,6 +106,10 @@ Move up and Move down swap whole branches at the same level. Drag the grip to pl
 
 ### Storage and upgrades
 
+If StemLab restores a previous save, check the warning and review the last edits. The original damaged manifest is preserved as `project-*.broken` inside the project. Recovery requires a readable previous save. Keep a separate backup of the whole folder.
+
+A full mix export stops if a track that should be audible is offline. Restore the missing audio or mute that track and retry. Muted tracks and tracks excluded by solo do not block the mix.
+
 Each folder holds project.json, the previous saved revision, audio, analysis and disposable cache files. The app locks open projects and checks for conflicting edits before saving. Identical audio is stored once within a project. Removing tracks can leave audio in the folder. Save a copy to keep only active tracks.
 
 Settings, models and the project list live under %LOCALAPPDATA%\StemLab. Setting STEMLAB_LIBRARY overrides this location and puts default projects in its Projects subfolder.

@@ -63,6 +63,22 @@ class SeparatorTests(unittest.TestCase):
         self.assertEqual(request.call_count, 2)
         self.assertEqual(progress[-1]["done"], 7)
 
+    @patch("urllib.request.urlopen")
+    def test_reliability_interrupted_download_reuses_first_file(self, request):
+        spec = {"files": {name: hashlib.sha256(data).hexdigest()
+                          for name, data in [("one", b"1"), ("two", b"2")]}}
+        def stream(data):
+            response = io.BytesIO(data)
+            response.headers = {}
+            return response
+        request.side_effect = [stream(b"1"), TimeoutError(), stream(b"2")]
+        with self.assertRaises(TimeoutError):
+            catalog.install(spec, lambda **kw: None)
+        self.assertFalse(list(self.folder.glob("*.part")))
+        catalog.install(spec, lambda **kw: None)
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual((self.folder / "two").read_bytes(), b"2")
+
     @patch("separator_worker.send")
     def test_preserve_tail_and_selection_order(self, send):
         path = self.folder / "source"

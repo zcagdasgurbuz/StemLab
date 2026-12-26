@@ -102,19 +102,24 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
     config = json.dumps(params)
     lib = bridge._library
 
-    def save(output):
-        lib.save_analysis(key, track, digest, config, overrides, reference, independent, output)
-        return dict(data=summarize(lib.analysis_rows(key)), cached=output is None)
+    def save(result, cached=False):
+        lib.save_analysis(key, track, digest, config, overrides, reference, independent, result, cached)
+        return dict(data=summarize(lib.analysis_rows(key)), cached=cached)
 
     with bridge._commands:
         if bridge._analysis_worker or key != bridge._key or track not in bridge._ids:
             raise ValueError("Analysis in progress or selection changed.")
         digest = next(r["digest"] for r in lib.tracks(key) if r["id"] == track)
-        cached = not force and lib.cache_file(key, digest, config).is_file()
-        if cached:
-            return save(None)
+        if not force:
+            try:
+                cached = json.loads(lib.cache_file(key, digest, config).read_bytes())
+            except (OSError, ValueError):
+                cached = None
+            if isinstance(cached, dict):
+                return save(cached, cached=True)
         if instrument and (problem := transcription.problem(variant)):
             raise ValueError(problem)
+        bridge._analysis_cancelled = False
         worker = bridge._analysis_worker = subprocess.Popen(
             [python, "-X", "utf8", str(Path(__file__).resolve()), str(lib.path(digest)), config],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8",
@@ -124,11 +129,15 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
     # while waiting for audio processing.
     try:
         output, errors = worker.communicate()
-        if worker.returncode:
-            raise ValueError(errors.strip().splitlines()[-1] if errors.strip() else "Analysis cancelled.")
-        json.loads(output)
         with bridge._commands:
-            return save(output)
+            if bridge._analysis_cancelled:
+                raise ValueError("Analysis cancelled.")
+            if worker.returncode:
+                if "cuda out of memory" in errors.lower():
+                    raise ValueError("GPU memory exhausted. Unload any separation model and retry analysis.")
+                raise ValueError(errors.strip().splitlines()[-1] if errors.strip() else
+                                 f"Analysis worker exited ({worker.returncode}). Retry analysis.")
+            return save(json.loads(output))
     finally:
         with bridge._commands:
             bridge._analysis_worker = None

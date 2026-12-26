@@ -46,6 +46,51 @@ class RegistryTest(unittest.TestCase):
             manager.setup_runtime("cuda")
         setup.assert_called_once()
 
+    def test_reliability_malformed_worker_response(self):
+        manager = ModelManager(self.local)
+        worker = manager.worker = Mock(stdout=["[]"])
+        worker.wait.return_value = 1
+        manager._observe(worker)
+        self.assertIsNone(manager.worker)
+        self.assertEqual(manager.status()["status"], "Error")
+
+    def test_reliability_gpu_memory_error(self):
+        manager = ModelManager(self.local)
+        worker = manager.worker = Mock(stdout=[json.dumps({"error": "CUDA out of memory. " + "detail " * 90})])
+        worker.wait.return_value = 1
+        manager.state = dict(status="Separating", device="torch-gpu")
+        manager._observe(worker)
+        self.assertIn("CPU", manager.status()["error"][:160])
+        self.assertIsNone(manager.worker)
+
+    def test_reliability_download_worker_crash_preserves_verified_files(self):
+        import separator_catalog as sep
+        manager = ModelManager(self.local)
+        key = "sep.four_ft"
+        manager.state = dict(status="Downloading", key=key)
+        worker = manager.worker = Mock(stdout=[], pid=507)
+        worker.wait.return_value = 7
+        first, second, *_ = [self.local / name for name in sep.MODELS[key]["files"]]
+        first.write_bytes(b"completed")
+        partial = sep.partial(second, worker.pid)
+        partial.write_bytes(b"unfinished")
+        other = sep.partial(second, 508)
+        other.write_bytes(b"other job")
+        with patch.object(sep, "FOLDER", self.local):
+            manager._observe(worker)
+        self.assertEqual(first.read_bytes(), b"completed")
+        self.assertFalse(partial.exists())
+        self.assertTrue(other.exists())
+        self.assertIn("retry", manager.status()["error"].lower())
+
+    def test_reliability_broken_pipe_during_cancel(self):
+        manager = ModelManager(self.local)
+        worker = manager.worker = Mock()
+        worker.stdin.close.side_effect = BrokenPipeError()
+        manager.stop()
+        self.assertIsNone(manager.worker)
+        worker.wait.assert_called_once()
+
     def test_idle_timeout_waits_for_completion_and_ignores_stale_timer(self):
         manager = ModelManager(self.local)
         manager.worker = Mock()

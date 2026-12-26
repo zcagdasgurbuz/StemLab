@@ -28,7 +28,11 @@ def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, 
     level = master_level(master_db) if audible else 1.
     routes = routing(tracks, settings)
     if audible:
-        routes = [(data, gains) for data, gains in routes if len(data) and gains.any()]
+        routes = [(data, gains) for data, gains in routes if gains.any()]
+        missing = {id(data) for data, _ in routes if not len(data)}
+        offline = [t.name for t in tracks if id(t.samples) in missing]
+        if offline:
+            raise ValueError("Mute or restore offline tracks before exporting: " + ", ".join(offline))
     if not routes or any(not len(data) for data, _ in routes):
         raise ValueError("Check for offline tracks or an empty mix.")
     frames = max(len(t.samples) for t in tracks)
@@ -81,7 +85,7 @@ def filename(name):
 def export(folder, tracks, settings, mode, subtype, levels, name, fmt="WAV", peak_mode=None, target_db=-1, master_db=0.):
     if mode not in ("individual", "combined", "mix") or not tracks:
         raise ValueError("Choose tracks and an export mode.")
-    batch = [(t.name, [t], [s]) for t, s in zip(tracks, settings)] if mode == "individual" else [
+    batch = [(t.name, [t], [s]) for t, s in zip(tracks, settings, strict=True)] if mode == "individual" else [
         (name, tracks, settings)]
     paths = []
     with TemporaryDirectory(dir=folder) as staging:

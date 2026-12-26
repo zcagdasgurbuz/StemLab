@@ -56,6 +56,52 @@ class FolderTests(unittest.TestCase):
         lib.activate(key)
         self.assertEqual(lib.master_gain(key), -4)
 
+    def test_reliability_preserve_damaged_manifest(self):
+        key = self.lib.make("Recover", files=[self.audio])
+        folder = self.lib.folder(key)
+        with self.lib.access(key, True) as doc:
+            doc["master"] = -6
+        path = folder / "project.json"
+        path.write_bytes(b'{"version":2,')
+        self.lib.activate(key)
+        self.assertEqual(len(self.lib.tracks(key)), 1)
+        self.assertEqual([p.read_bytes() for p in folder.glob("project-*.broken")], [b'{"version":2,'])
+        self.assertTrue(self.lib.warnings)
+
+    def test_reliability_do_not_replace_unknown_version(self):
+        key = self.lib.make("Future", files=[self.audio])
+        folder = self.lib.folder(key)
+        with self.lib.access(key, True) as doc:
+            doc["master"] = -3
+        path = folder / "project.json"
+        data = b'{"version":3}'
+        path.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "different version"):
+            self.lib.activate(key)
+        self.assertEqual(path.read_bytes(), data)
+
+    def test_reliability_mismatched_backup_keeps_both_files(self):
+        key = self.lib.make("First", files=[self.audio])
+        other = self.lib.make("Second", files=[self.audio])
+        folder = self.lib.folder(key)
+        path = folder / "project.json"
+        damaged = path.read_bytes().replace(b'"master": 0', b'"master": 900')
+        path.write_bytes(damaged)
+        backup = (self.lib.folder(other) / "project.json").read_bytes()
+        previous = folder / "project.previous.json"
+        previous.write_bytes(backup)
+        with self.assertRaisesRegex(ValueError, "different project"):
+            self.lib.activate(key)
+        self.assertEqual(path.read_bytes(), damaged)
+        self.assertEqual(previous.read_bytes(), backup)
+
+    def test_reliability_invalid_report_does_not_block_tracks(self):
+        key = self.lib.make("Broken notes", files=[self.audio])
+        with self.lib.access(key, True) as doc:
+            doc["tracks"][0]["analysis"] = {"result": "bad"}
+        self.assertEqual(list(self.lib.analysis_rows(key)), [])
+        self.assertTrue(self.lib.warnings)
+
     def test_restore_previous_after_damage(self):
         lib = self.lib
         key = lib.make("First", files=[self.audio])

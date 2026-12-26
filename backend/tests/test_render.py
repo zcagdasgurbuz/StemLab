@@ -21,6 +21,16 @@ class ExportTest(unittest.TestCase):
         self.track = Track("Input", np.zeros((RATE, 2), dtype="float32"), [])
         self.controls = dict(gain=0, pan=0, mute=True, solo=False)
 
+    def test_reliability_no_silent_omission(self):
+        missing = Track("Bass", self.track.samples[:0], [])
+        live = dict(self.controls, mute=False)
+        tracks = [self.track, missing]
+        with self.assertRaisesRegex(ValueError, "Bass"):
+            export(self.root, tracks, [live, live], "mix", "FLOAT", True, "mix")
+        self.assertFalse(list(self.root.iterdir()))
+        for settings in ([live, self.controls], [dict(live, solo=True), live]):
+            self.assertTrue(export(self.root, tracks, settings, "mix", "FLOAT", True, "mix"))
+
     def test_master_only_affects_full_mix(self):
         self.track.samples[:] = .5
         for mode in ("mix", "individual", "combined"):

@@ -118,9 +118,15 @@ def ordered(rows):
     return result
 
 
+class UnsupportedVersion(ValueError):
+    pass
+
+
 def validate(doc):
     if doc["version"] != 2:
-        raise ValueError("This project needs a different version of StemLab.")
+        raise UnsupportedVersion("This project needs a different version of StemLab.")
+    if not re.fullmatch("[a-f0-9]{32}", doc["id"]) or not isinstance(doc["tracks"], list):
+        raise ValueError("Invalid project ID or track list.")
     if not isinstance(doc["name"], str) or not doc["name"].strip() or not -60 <= doc["master"] <= 6:
         raise ValueError("Invalid project name or master level.")
     for r in doc["tracks"]:
@@ -135,22 +141,35 @@ def validate(doc):
     return doc
 
 
-def read(folder):
+def read(folder, warnings=None):
     path = folder / "project.json"
     if linked(path):
         raise ValueError("Project manifest cannot be a link.")
+    data = doc = None
     try:
         data = path.read_bytes()
         doc = json.loads(data)
         return validate(doc), data
-    except (FileNotFoundError, json.JSONDecodeError, UnicodeError, KeyError, TypeError) as exc:
+    except UnsupportedVersion:
+        raise
+    except (FileNotFoundError, ValueError, KeyError, TypeError) as exc:
         backup = folder / "project.previous.json"
         if not backup.is_file() or linked(backup):
             raise ValueError(f"Missing or damaged project in {folder}") from exc
-        data = backup.read_bytes()
-        doc = validate(json.loads(data))
-        write(path, data)
-        return doc, data
+        restored = backup.read_bytes()
+        previous = validate(json.loads(restored))
+        if isinstance(doc, dict) and doc.get("id") and doc["id"] != previous["id"]:
+            raise ValueError("Backup belongs to a different project. Both files were kept.") from exc
+        doc = previous
+        message = f"Restored the previous save of {doc['name']}. Recent edits may be missing."
+        if data is not None:
+            damaged = folder / ("project-" + uid() + ".broken")
+            write(damaged, data)
+            message += f" Original kept as {damaged.name}."
+        write(path, restored)
+        if warnings is not None:
+            warnings.append(message)
+        return doc, restored
 
 
 def destination(parent, name, unique=False):

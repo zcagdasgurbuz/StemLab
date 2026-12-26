@@ -105,7 +105,7 @@ class Library:
                 raise ValueError("Folder not found. Use Open folder to locate the project.")
             handle = lock(folder / ".writer.lock")
             try:
-                doc, raw = read(folder)
+                doc, raw = read(folder, self.warnings)
                 self.register(folder, doc, hidden=self.entries[key]["hiddenRecent"])
             except Exception:
                 handle.close()
@@ -122,7 +122,7 @@ class Library:
         current = self.active == key
         guard = None if current else lock(folder / ".writer.lock")
         try:
-            doc, raw = (self.doc, self.raw) if current else read(folder)
+            doc, raw = (self.doc, self.raw) if current else read(folder, self.warnings)
             draft = deepcopy(doc) if edit else doc
             yield draft
             if edit:
@@ -179,7 +179,7 @@ class Library:
                 self.set_recent(key, True)
                 return key
             with lock(folder / ".writer.lock"):
-                doc, _ = read(folder)
+                doc, _ = read(folder, self.warnings)
                 return self.register(folder, doc)
         from migration import import_folder
         return import_folder(self, folder)
@@ -345,36 +345,44 @@ class Library:
                     continue
                 try:
                     path = blob(self.folder(key), "analysis", a["result"])
-                    result = path.read_text(encoding="utf8")
-                    if sha256(result.encode()).hexdigest() != a["result"]:
-                        continue
-                except OSError:
+                    raw = path.read_bytes()
+                    if sha256(raw).hexdigest() != a["result"]:
+                        raise ValueError("Analysis checksum mismatch.")
+                    params = json.loads(a["config"])
+                    if not (isinstance(params, dict) and "version" in params and
+                            isinstance(params.get("tasks"), list) and isinstance(json.loads(a["overrides"]), dict)):
+                        raise ValueError("Invalid analysis settings.")
+                    record = (row["id"], a["config"], a["overrides"], a["reference"], raw,
+                              a["timing_mode"], row.get("kind") == "import")
+                except (OSError, ValueError, KeyError, TypeError):
+                    message = f"Could not read analysis for {row['name']} in {doc['name']}. Run Analyze again."
+                    if message not in self.warnings:
+                        self.warnings.append(message)
                     continue
-                yield (row["id"], a["config"], a["overrides"], a["reference"], result,
-                       a["timing_mode"], row["kind"] == "import")
+                yield record
 
     def cache_file(self, key, digest, config):
         token = sha256((digest+config).encode()).hexdigest()
         return blob(self.folder(key), "cache", token)
 
-    def save_analysis(self, key, tid, digest, config, overrides, reference, independent, output):
+    def save_analysis(self, key, tid, digest, config, overrides, reference, independent, result, cached):
         with self.access(key, True) as doc:
             row = next((r for r in doc["tracks"] if r["id"] == tid and r["digest"] == digest), None)
             if not row:
                 raise ValueError("Analysis source removed. Results were not saved.")
             cache = self.cache_file(key, digest, config)
-            if output is None:
-                result = json.loads(cache.read_bytes())
-            else:
-                result = json.loads(output)
+            if not isinstance(result, dict):
+                raise ValueError("Invalid analysis result.")
             token = report(self.folder(key), result)
-            if output is not None:
+            if not cached:
                 write(cache, encode(result))
             for r in doc["tracks"]:
                 a = r.get("analysis")
-                if a and reference and a["reference"]:
+                if not isinstance(a, dict):
+                    continue
+                if reference and a.get("reference"):
                     a.update(reference=False, timing_mode="inherit")
-                if a and r["digest"] == digest and a["config"] == config:
+                if r["digest"] == digest and a.get("config") == config:
                     a["result"] = token
             mode = "project" if reference else "independent" if independent else "inherit"
             row["analysis"] = dict(config=config, overrides=json.dumps(overrides), reference=reference,

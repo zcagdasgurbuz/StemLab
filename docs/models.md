@@ -19,6 +19,8 @@ Open **Settings > Models > Check setup and manage models** or **Models > Setup**
 
 Expand **Beat, chord and note analysis** to check installed files and find setup commands. These tools use the separator environment, but you do not need to download a separation model. Expand **Local ONNX models and devices** for provider details and manual installation. Use **Refresh** after adding files.
 
+If a download stops, retry it in **Browse**. StemLab reuses complete files that pass the checksum check and restarts any incomplete file. If a model runs out of GPU memory, free memory or load it on CPU when available.
+
 ## Optional audio-separator worker
 
 Open **Models > Setup**. If Browse downloads show CPU or CPU + CUDA, skip installation. Otherwise, install [uv](https://docs.astral.sh/uv/) if prompted and restart StemLab. Choose CPU or NVIDIA GPU and click **Install separator**. Leave the app running while it downloads packages. Setup verifies the environment before enabling model downloads. If setup fails, check `Cache/separator-setup.log` and select Refresh after fixing the problem.

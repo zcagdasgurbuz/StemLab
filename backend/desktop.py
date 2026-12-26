@@ -33,6 +33,7 @@ class Bridge:
         self._library = library
         self._location = None
         self._analysis_worker = None
+        self._analysis_cancelled = False
         self._histories = defaultdict(History)
         self._models = ModelManager(library.root)
         self._key = None
@@ -371,7 +372,7 @@ class Bridge:
 
     def _closing(self):
         # WinForms must return to its event loop before JavaScript can flush edits.
-        if self._allow_close or self._key is None:
+        if self._allow_close or (self._key is None and self._analysis_worker is None):
             return True
         Thread(target=self._window.run_js, args=("window.requestClose()",), daemon=True).start()
         return False
@@ -392,6 +393,7 @@ class Bridge:
     def analysis_cancel(self):
         with self._commands:
             if self._analysis_worker:
+                self._analysis_cancelled = True
                 self._analysis_worker.kill()
 
     def storage_report(self):

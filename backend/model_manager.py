@@ -197,17 +197,29 @@ class ModelManager:
             self._launch([sys.executable, "-X", "utf8", str(Path(__file__).with_name("model_worker.py")),
                           str(item["path"].parent), key, device], key, device, "Loading")
 
+    def _clean_download(self, worker):
+        # The process has exited. Never touch completed files or another PID's partials.
+        if self.state["status"] == "Downloading":
+            for name in sep.MODELS[self.state["key"]]["files"]:
+                try:
+                    sep.partial(sep.FOLDER / name, worker.pid).unlink(missing_ok=True)
+                except OSError:
+                    # A locked temporary file must not leave the model manager busy.
+                    continue
+
     def _observe(self, worker):
         installed = False
         error = None
         try:
             for line in worker.stdout:
                 result = json.loads(line)
+                if not isinstance(result, dict) or not result.keys() & {"error", "installed", "ready", "done", "frames"}:
+                    raise ValueError("Unexpected worker message.")
                 with self.lock:
                     if self.worker is not worker:
                         return
                     if "error" in result:
-                        error = result["error"]
+                        error = str(result["error"])
                     elif result.get("installed"):
                         installed = True
                     elif result.get("ready"):
@@ -223,15 +235,21 @@ class ModelManager:
         code = worker.wait()
         with self.lock:
             if self.worker is worker:
+                self._clean_download(worker)
                 self.worker = None
                 if installed and not code:
                     self.damaged.discard(self.state["key"])
                     self.state = dict(status="Installed", key=self.state["key"])
                 else:
+                    if error and "out of memory" in error.lower() and self.state.get("device") in ("torch-gpu", "cuda", "dml"):
+                        error = "GPU memory exhausted. Close other GPU apps or load the model on CPU. " + error
                     if error and "Checksum mismatch" in error and self.state.get("key") in sep.MODELS:
                         self.damaged.add(self.state["key"])
                         error += " Refresh and open Browse."
-                    self.state = dict(status="Error", error=error or f"Model worker exited ({code})")
+                    error = error or f"Model worker exited ({code})"
+                    if self.state["status"] == "Downloading":
+                        error = "Download interrupted. Retry in Browse to reuse verified files. " + error
+                    self.state = dict(status="Error", error=error)
                 self._arm_idle()
 
     def submit(self, source, destination, names, params=None):
@@ -274,15 +292,16 @@ class ModelManager:
             self.closed |= closing
             worker = self.worker
             if worker:
-                worker.stdin.close()
+                try:
+                    worker.stdin.close()
+                except BrokenPipeError:
+                    pass  # Already exited while cancellation was pending.
                 try:
                     worker.wait(timeout=1)
                 except subprocess.TimeoutExpired:
                     worker.kill()
                     worker.wait(timeout=5)
-                if self.state["status"] == "Downloading":
-                    for name in sep.MODELS[self.state["key"]]["files"]:
-                        sep.partial(sep.FOLDER / name, worker.pid).unlink(missing_ok=True)
+                self._clean_download(worker)
             self.worker = None
             self.state = dict(status="Unloaded")
             self._arm_idle()

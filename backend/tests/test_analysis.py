@@ -122,6 +122,47 @@ class FeatureTests(unittest.TestCase):
 
 
 class AnalysisPersistence(unittest.TestCase):
+    def test_reliability_damaged_cache_recomputed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.wav"
+            with wave.open(str(path), "wb") as out:
+                out.setparams((1, 2, 44100, 0, "NONE", ""))
+                out.writeframes(bytes(88200))
+            lib = Library(Path(folder) / "library")
+            try:
+                key = lib.make("Example", files=[path])
+                lib.activate(key)
+                tid = lib.tracks(key)[0]["id"]
+                bridge = SimpleNamespace(_library=lib, _commands=Lock(), _key=key,
+                                         _ids=[tid], _analysis_worker=None)
+                with patch("analysis.subprocess.Popen") as worker:
+                    worker.return_value.returncode = 0
+                    worker.return_value.communicate.return_value = ('{"notes":[]}', "")
+                    def run():
+                        return analysis.run(bridge, key, tid, ["notes"], {}, False)
+                    run()
+                    cache, = (lib.folder(key) / "cache").glob("*.json")
+                    for invalid in (b"{", b"null"):
+                        cache.write_bytes(invalid)
+                        self.assertFalse(run()["cached"])
+                        self.assertTrue(run()["cached"])
+                    self.assertEqual(worker.call_count, 3)
+                    worker.return_value.returncode = 9
+                    worker.return_value.communicate.return_value = ("", "")
+                    with self.assertRaisesRegex(ValueError, "exited"):
+                        analysis.run(bridge, key, tid, ["notes"], {}, False, force=True)
+                    self.assertIsNone(bridge._analysis_worker)
+                    worker.return_value.returncode = 0
+                    def cancel_at_completion():
+                        bridge._analysis_cancelled = True
+                        return '{"notes":[123]}', ""
+                    worker.return_value.communicate.side_effect = cancel_at_completion
+                    with self.assertRaisesRegex(ValueError, "cancelled"):
+                        analysis.run(bridge, key, tid, ["notes"], {}, False, force=True)
+                    self.assertEqual(run()["data"][tid]["result"]["notes"], [])
+            finally:
+                lib.close()
+
     def test_cache_reference_and_project_deletion(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "silence.wav"
@@ -177,7 +218,7 @@ class AnalysisPersistence(unittest.TestCase):
                 with patch("analysis.subprocess.Popen") as worker:
                     worker.return_value.returncode = 1
                     worker.return_value.communicate.return_value = ("", "")
-                    with self.assertRaisesRegex(ValueError, "cancelled"):
+                    with self.assertRaisesRegex(ValueError, "exited"):
                         analysis.run(bridge, key, first, tasks, {}, True, force=True)
                     self.assertEqual(analysis.summarize(lib.analysis_rows(key)), data)
                     worker.return_value.returncode = 0

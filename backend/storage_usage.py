@@ -166,9 +166,12 @@ def remove_verified(lib, candidates):
             if not stat.S_ISREG(path.lstat().st_mode) or identity(path) != item["stamp"]:
                 raise ValueError("File changed")
             with path.open("rb") as stream:
-                if not staged and hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                if not staged and hashlib.file_digest(stream, "sha256").hexdigest() != lib.checksum(digest):
                     raise ValueError("Unexpected content")
             path.unlink()
+            if not staged:
+                with lib.db:
+                    lib.db.execute("DELETE FROM object_checksums WHERE digest=?", (digest,))
             removed += size
         except (OSError, ValueError):
             failed += 1

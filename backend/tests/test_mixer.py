@@ -105,6 +105,23 @@ class MixerTest(unittest.TestCase):
             lead = dict(bpm=120, meter="4/4", bars=1)
             self.assertRaises(ValueError, self.m.transport, True, 0, lead | bad)
 
+    def test_master_before_clip_meter_and_count_in(self):
+        self.x[:] = .8
+        self.y[:] = .8
+        self.m.mix(self.m.settings, -6)
+        expected = 1.6 * 10**(-6/20)
+        np.testing.assert_allclose(self.block(3), expected, rtol=1e-6)
+        self.assertAlmostEqual(self.m.status()["peak"], expected, places=6)
+        self.m.mix(self.m.settings, 6)
+        np.testing.assert_equal(self.block(1), 1)
+        self.assertGreater(self.m.status()["peak"], 1)
+        self.m.mix(self.m.settings, -60)
+        self.m.transport(True, 0, dict(bpm=120, meter="4/4", bars=1))
+        np.testing.assert_equal(self.block(88204), 0)
+        self.assertEqual(self.m.frame, 4)
+        for invalid in (float("nan"), 7, -61):
+            self.assertRaises(ValueError, self.m.mix, self.m.settings, invalid)
+
     def test_invalid_controls(self):
         with self.assertRaises(ValueError):
             self.m.mix([level(pan=float("nan")), level()])
@@ -132,6 +149,15 @@ class LiveTransitionTest(unittest.TestCase):
         out = np.empty((512, 2), dtype="float32")
         self.m.render(out, len(out))
         return out[:, 0]
+
+    def test_master_ramp_keeps_routing(self):
+        routes = self.m.routes
+        self.m.mix(self.m.settings, -60)
+        y = self.block()
+        self.assertIs(routes, self.m.routes)
+        self.assertEqual(y[0], .5)
+        self.assertLess(np.abs(np.diff(y)).max(), .005)
+        np.testing.assert_equal(y[220:], 0)
 
     def test_live_switch(self):
         self.m.mix([level(), level(solo=True)])

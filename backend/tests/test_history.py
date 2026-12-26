@@ -9,7 +9,7 @@ import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from history import History, snapshot
-from storage import Library
+from projects import Library
 from track_edits import edit_tracks
 
 
@@ -72,9 +72,22 @@ class HistoryTest(unittest.TestCase):
         self.step("redo")
         self.step("redo")
         self.assertEqual(snapshot(self.lib, self.key), grouped)
-        self.assertEqual(self.lib.db.execute("SELECT count(*) FROM operations").fetchone()[0], 2)
-        self.assertEqual(self.lib.db.execute("SELECT count(*) FROM assets").fetchone()[0], 1)
-        self.assertFalse(self.lib.db.execute("PRAGMA foreign_key_check").fetchall())
+        self.assertEqual(len(list((self.lib.folder(self.key)/"audio").iterdir())), 1)
+        self.assertEqual([r["kind"] for r in self.lib.tracks(self.key)], ["import", "separate", "separate"])
+
+    def test_master_history_and_reopen(self):
+        live = [dict(gain=0, pan=0, mute=False, solo=False)]
+        for old, new in [(0, -3), (-3, -9)]:
+            with self.history.record(self.lib, self.key, "mix", live, 1, old):
+                self.lib.save(self.key, [self.tid], live, new)
+        self.step()
+        self.assertEqual(self.lib.master_gain(self.key), 0)
+        self.step("redo")
+        self.lib.close()
+        self.lib = Library(self.folder / "lib")
+        self.addCleanup(self.lib.close)
+        self.assertEqual(self.lib.master_gain(self.key), -9)
+        self.assertEqual(self.lib.master_gain(self.lib.create("Second")), 0)
 
     def test_slider_gesture_then_mute(self):
         live = [dict(gain=0, pan=0, mute=False, solo=False)]

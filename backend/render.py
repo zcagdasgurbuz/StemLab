@@ -7,14 +7,14 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import soundfile as sf
 
-from mixer import RATE, routing
+from mixer import RATE, routing, master_level
 
 
 # libsndfile CBR compression values for 44.1 kHz stereo. Tests check MPEG headers.
 CBR = {"128": .65, "192": .42, "256": .20, "320": .05}
 
 
-def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, fmt="WAV", peak_mode=None, target_db=-1):
+def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, fmt="WAV", peak_mode=None, target_db=-1, master_db=0.):
     options = {}
     if fmt == "MP3" and subtype in CBR:
         options = dict(bitrate_mode="CONSTANT", compression_level=CBR[subtype])
@@ -25,6 +25,7 @@ def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, 
     if not audible:
         settings = [dict(mute=False, solo=False, gain=s["gain"] if levels else 0,
                          pan=s["pan"] if levels else 0) for s in settings]
+    level = master_level(master_db) if audible else 1.
     routes = routing(tracks, settings)
     if audible:
         routes = [(data, gains) for data, gains in routes if len(data) and gains.any()]
@@ -38,6 +39,8 @@ def render(path, tracks, settings, subtype="FLOAT", audible=False, levels=True, 
             for data, gains in routes:
                 chunk = data[start:start+len(block)]
                 block[:len(chunk)] += chunk * gains
+            if level != 1.:
+                block *= level
             if not np.isfinite(block).all():
                 raise ValueError("Invalid audio in render.")
             yield block
@@ -75,7 +78,7 @@ def filename(name):
     return title
 
 
-def export(folder, tracks, settings, mode, subtype, levels, name, fmt="WAV", peak_mode=None, target_db=-1):
+def export(folder, tracks, settings, mode, subtype, levels, name, fmt="WAV", peak_mode=None, target_db=-1, master_db=0.):
     if mode not in ("individual", "combined", "mix") or not tracks:
         raise ValueError("Choose tracks and an export mode.")
     batch = [(t.name, [t], [s]) for t, s in zip(tracks, settings)] if mode == "individual" else [
@@ -84,7 +87,7 @@ def export(folder, tracks, settings, mode, subtype, levels, name, fmt="WAV", pea
     with TemporaryDirectory(dir=folder) as staging:
         for i, (label, group, controls) in enumerate(batch):
             temp = Path(staging) / f"{i}.part"
-            render(temp, group, controls, subtype, mode == "mix", levels, fmt, peak_mode, target_db)
+            render(temp, group, controls, subtype, mode == "mix", levels, fmt, peak_mode, target_db, master_db)
         for i, (label, _, _) in enumerate(batch):
             base = filename(label)
             temp = Path(staging) / f"{i}.part"

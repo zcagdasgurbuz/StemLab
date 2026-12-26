@@ -9,7 +9,7 @@ import soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mixer import RATE, Track
 from render import export, filename
-from storage import Library
+from projects import Library
 from track_edits import edit_tracks
 
 
@@ -20,6 +20,14 @@ class ExportTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.track = Track("Input", np.zeros((RATE, 2), dtype="float32"), [])
         self.controls = dict(gain=0, pan=0, mute=True, solo=False)
+
+    def test_master_only_affects_full_mix(self):
+        self.track.samples[:] = .5
+        for mode in ("mix", "individual", "combined"):
+            path, = export(self.root, [self.track], [dict(self.controls, mute=False)],
+                           mode, "FLOAT", True, mode, master_db=-6)
+            data, _ = sf.read(path)
+            np.testing.assert_allclose(data, .5 * (10**(-6/20) if mode == "mix" else 1))
 
     def test_mp3_bitrates_and_decoding(self):
         for kbps, index in [(128, 9), (192, 11), (256, 13), (320, 14)]:
@@ -98,11 +106,10 @@ class ExportTest(unittest.TestCase):
         source = lib.tracks(key)[0]["id"]
         edit_tracks(lib, key, [source], "edit", "A", "#123456")
         copy = edit_tracks(lib, key, [source], "duplicate")
-        self.assertEqual(lib.db.execute("SELECT count(*) FROM assets").fetchone()[0], 1)
+        self.assertEqual(len(list((lib.folder(key)/"audio").iterdir())), 1)
         merged = edit_tracks(lib, key, [source, copy], "merge", "Pair", audio=audio)
         self.assertEqual([r["group_id"] for r in lib.tracks(key)], [None]*3)
-        self.assertEqual(lib.db.execute("SELECT count(*) FROM operation_tracks WHERE direction='in' "
-                                        "AND operation_id=(SELECT id FROM operations WHERE kind='merge')").fetchone()[0], 2)
+        self.assertEqual(lib.tracks(key)[-1]["inputs"], [source, copy])
         edit_tracks(lib, key, [copy], "remove")
         lib.reorder(key, [merged, source])
         lib.close()

@@ -4,10 +4,17 @@
 <body>
 <aside id="sidebar">
  <div class="brand">  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v5m6-10v14m7-20v26m7-20v14m6-10v5" stroke="#82ebc0" stroke-width="3.5" stroke-linecap="round"/></svg>
-<strong>StemLab</strong></div>
+<strong>StemLab</strong>
+ <button id="toggle" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
+  <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16m7-11-3 3 3 3"/></svg>
+ </button></div>
  <nav aria-label="Projects">
+  <button id="mixerToggle" aria-pressed="true" disabled><svg viewBox="0 0 24 24"><path d="M5 3v9m0 4v5M12 3v3m0 4v11M19 3v12m0 4v2"/><circle cx="5" cy="14" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="17" r="2"/></svg>Mixer</button>
+  <button id="analysisToggle" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><path d="M3 12v4m4-9v12m4-16v9m4-6v4m4-6v6"/><circle cx="16" cy="16" r="4"/><path d="m19 19 3 3"/></svg>Analyze</button>
+  <hr>
   <button id="new"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>New project</button>
   <button id="browse"><svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>Open project</button>
+  <button id="saveAs" disabled><svg viewBox="0 0 24 24"><path d="M4 19V3h13l4 4v6M8 3v6h8V3M8 20l1-4 8-8 3 3-8 8z"/></svg>Save as&hellip;</button>
   <button id="closeProject" disabled><svg viewBox="0 0 24 24"><path d="M14 5H4v14h10M10 12h11m-4-4 4 4-4 4"/></svg>Close project</button>
   <button id="models"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Models<span id="loadedDot" hidden></span></button>
   <button id="storage"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Storage</button>
@@ -23,29 +30,9 @@
     <div class="usageHeadline"><b id="totalSize"></b> managed storage</div>
     <div id="usageBar" aria-hidden="true"></div>
     <div id="usageLegend"></div>
-    <small>Includes library audio, local models, separator downloads, WebView, staging and installer cache. Excludes runtimes, exports and external folders.</small>
-    <div id="audioBreakdown" aria-label="Audio storage breakdown"></div>
-    <div id="usageSavings"></div>
-    <div class="line" id="usageReview"><span id="unusedSize"></span><span class="space"></span><button id="reviewUnused">Review unused files</button></div>
-    <div class="line" id="usageTabs"><button id="usageProjects">Projects</button><button id="usageAssets">Audio files</button><span class="space"></span><button id="emptyTrash">Empty Trash</button></div>
-    <input id="usageFilter" type="search" placeholder="Search names, projects or status" aria-label="Search audio files" hidden>
-    <small id="usageNote"></small>
+    <small>Known project folders, local models and application cache. Original library backups are excluded.</small>
     <div id="usageRows"></div>
   </div>
-</dialog>
-<dialog id="purgePanel" aria-labelledby="purgeTitle">
-  <strong id="purgeTitle"></strong>
-  <p id="purgeProjects"></p>
-  <p id="purgeSize"></p>
-  <p>All tracks, removed tracks and edit history for these projects will be permanently deleted. Shared files used by other projects and external originals stay in place. This cannot be undone.</p>
-  <div class="line"><span class="space"></span><button id="purgeCancel" autofocus>Cancel</button><button id="purgeConfirm">Delete permanently</button></div>
-</dialog>
-<dialog id="cleanupPanel" aria-labelledby="cleanupTitle">
-  <strong id="cleanupTitle">Remove unused files?</strong>
-  <p id="cleanupSummary"></p>
-  <div id="cleanupRows"></div>
-  <p>Only orphaned audio and abandoned imports will be deleted. Removed tracks, Trash and external originals are protected.</p>
-  <div class="line"><span class="space"></span><button id="cleanupCancel">Cancel</button><button id="cleanupConfirm">Delete permanently</button></div>
 </dialog>
 <dialog id="scoreDialog" aria-labelledby="scoreTitle">
   <div class="line"><strong id="scoreTitle">Export Guitar Pro 5</strong><span class="space"></span><button id="scoreClose">Close</button></div>
@@ -92,10 +79,19 @@
       <button class="on" id="analysisRun">Analyze</button></div>
   </form>
 </dialog>
-<dialog id="preferences">
-  <div class="line"><strong>Settings</strong><span class="space"></span><button id="doneSettings">Close</button></div>
+<dialog id="preferences" aria-labelledby="settingsHeading">
+  <div class="line"><strong id="settingsHeading">Settings</strong><span class="space"></span><button id="doneSettings">Close</button></div>
+  <div id="settingsTabs" class="line" role="group" aria-label="Settings categories">
+   <button aria-controls="audioPrefs" aria-pressed="true">Audio</button>
+   <button aria-controls="projectPrefs" aria-pressed="false">Projects</button>
+   <button aria-controls="modelPrefs" aria-pressed="false">Models</button>
+  </div>
   <div class="preferences">
-   <label for="buffer">Audio buffer</label>
+   <div id="audioPrefs">
+   <label for="outputDevice">Output device</label>
+   <select id="outputDevice" disabled></select>
+   <small id="outputNote" role="status"></small>
+   <label for="buffer">Buffer size</label>
   <select id="buffer" aria-label="Output buffer in frames">
    <option value="512">512 frames</option>
    <option value="1024" selected>1024 frames</option>
@@ -104,6 +100,14 @@
 
    <small id="hint">Larger buffers can reduce pops.</small>
    <small id="latency"></small>
+   </div>
+   <div id="projectPrefs" hidden>
+   <label for="chooseHome">Default project folder</label>
+   <div id="defaultHome" role="status"></div>
+   <div class="line"><button id="chooseHome">Choose folder&hellip;</button><button id="resetHome">Restore default</button></div>
+   <small>Used for new projects, copies and imports. Existing projects stay where they are.</small>
+   </div>
+   <div id="modelPrefs" hidden>
    <label for="idle">Unload idle model after</label>
    <select id="idle">
      <option value="1">1 minute</option><option value="5">5 minutes</option>
@@ -111,18 +115,19 @@
      <option value="30">30 minutes</option><option value="60">1 hour</option>
      <option value="0">Never</option>
    </select>
-   <small>Releases CPU or GPU memory after loading or finishing a split. Active jobs always finish first.</small>
+   <small>Free up memory when a model is idle. Processing always finishes before the model unloads.</small>
+   </div>
    <small id="prefError" role="alert"></small>
   </div>
 </dialog>
-<dialog id="modelPanel">
+<dialog id="modelPanel" aria-labelledby="processHeading">
   <div class="line"><strong id="processHeading">Audio models</strong><span class="space"></span><button id="rescan">Refresh</button><button id="hideModels" aria-label="Close models">Close</button></div>
   <div id="sourceCard" hidden>
     <small id="sourceType"></small>
     <b id="sourceName"></b>
     <small id="sourceParent"></small>
   </div>
-  <div id="modelTabs" class="line">
+  <div id="modelTabs" class="line" role="group" aria-label="Model views">
     <button data-view="libraryView" aria-pressed="true">Installed</button>
     <button data-view="availableView">Browse</button>
     <button data-view="foldersView">Folders</button>
@@ -130,6 +135,7 @@
   </div>
   <div id="scanStatus" role="status" hidden><progress></progress> Checking models and devices...</div>
   <div id="libraryView">
+  <div id="modelWelcome" class="setupCard" hidden><b>Start separating tracks</b><p id="welcomeHint"></p><button id="welcomeSetup">Set up models</button></div>
   <label for="category">Category</label>
   <select id="category"></select>
   <label for="modelKey">Model or processor</label>
@@ -162,6 +168,7 @@
     <small id="downloadHint" role="status"></small>
     <progress id="downloadMeter" hidden></progress>
     <button id="cancelDownload" hidden>Cancel download</button>
+    <button id="browseSetup" hidden>Set up downloads</button>
     <div id="availableModels"></div>
     <small id="downloadPath"></small>
   </div>
@@ -169,18 +176,32 @@
     <div class="line"><b>Model folders</b><button id="addFolder">＋ Add folder</button></div>
     <p>StemLab reads models in place. Removing a folder only stops scanning it.</p>
     <div id="folders"></div>
-    <small id="folderHint"></small>
+    <small id="modelFolderHint"></small>
   </div>
   <div id="setupView" hidden>
-    <b>Runtime checks</b>
+    <section class="setupCard">
+      <b id="setupSummary"></b>
+      <p id="setupNext"></p>
+      <div class="line"><button id="setupInstalled">Installed models</button><button id="setupBrowse">Browse models</button><button id="setupFolders">Model folders</button></div>
+    </section>
     <div id="checks"></div>
-    <details>
-      <summary>Install audio-separator for Browse</summary>
-      <p>From the StemLab folder, run one command with uv installed. Choose CUDA for an NVIDIA GPU or CPU for a smaller installation. Refresh when finished.</p>
-      <pre>.\Setup-Separator.ps1 -Device cuda
-.\Setup-Separator.ps1 -Device cpu</pre>
+    <section id="separatorGuide" class="setupCard">
+      <b id="separatorTitle">Set up model downloads</b>
+      <p id="toolHint"></p>
+      <button data-link="uv" id="getUv">Get uv in browser</button>
+      <div id="runtimeOptions">
+        <label for="runtimeDevice">Processing device</label>
+        <select id="runtimeDevice"><option value="cpu">CPU (smaller download)</option><option value="cuda">NVIDIA GPU (CUDA) and CPU</option></select>
+        <p>Downloads Python packages into StemLab's separate environment. CUDA can require several GB. Keep StemLab open until setup finishes.</p>
+        <button id="installRuntime">Install separator</button>
+      </div>
+      <progress id="runtimeMeter" hidden></progress>
+    </section>
+    <p id="runtimeStatus" role="status"></p>
+    <button data-link="setup-log" id="setupLog" hidden>Open setup log</button>
+    <details><summary>ONNX device details</summary><div id="providerChecks"></div>
+      <p id="runtimeHelp"></p>
     </details>
-    <p id="runtimeHelp"></p>
     <details id="instructions">
       <summary>Install CPU and DirectML support</summary>
       <p>Close StemLab. In PowerShell, open the StemLab source folder. With 64-bit Python 3.12 installed, run these commands in a clean project environment.</p>
@@ -190,12 +211,14 @@
       <p>The project requirements include CPU and DirectML. Use one ONNX Runtime package per environment. CUDA requires a separate compatible setup. Restart StemLab and click Refresh.</p>
       <div class="line guides"><button data-link="python">Python</button><button data-link="runtime">ONNX Runtime</button><button data-link="cuda">CUDA guide</button></div>
     </details>
-    <b>Additional ONNX models</b>
+    <b>ONNX model sources</b>
+    <p>These pages describe the original checkpoints. StemLab needs compatible ONNX exports to load them.</p>
+    <div class="setupRow"><div>BS RoFormer SW<small>jarredou &middot; Blakus mirror</small></div><button data-link="roformer">Hugging Face</button></div>
+    <div class="setupRow"><div>MVSep Mega 53<small>ZFTurbo &middot; Original release</small></div><button data-link="mega">GitHub</button></div>
     <p id="availability"></p>
-    <button data-link="catalog">Browse model releases ↗</button>
     <details id="installGuide">
       <summary>How to add a model</summary>
-      <p>StemLab recognizes BS RoFormer SW (v0.2.2) and MVSep Mega 53 (v0.2.0). Other stereo waveform models need a matching JSON manifest. MDX spectral models need a compatible MDX manifest.</p>
+      <p>StemLab recognizes bs_roformer_sw_6stem_dml.onnx and mvsep_mega_53.onnx by filename and checksum. Other stereo waveform models need a matching JSON manifest. MDX spectral models need a compatible MDX manifest.</p>
       <p>Save the ONNX file with its original filename in the local models folder or add its directory under Folders.</p>
       <button data-link="folder">Open local models folder</button>
       <p>Click Refresh, then choose a model and device in Installed. Load model verifies the checksum.</p>
@@ -203,29 +226,39 @@
   </div>
   <small id="modelWarning" role="alert"></small>
 </dialog>
-<dialog id="library">
- <div class="line"><strong>Open project</strong><span class="space"></span><button id="dismiss">Close</button></div>
- <div id="projectTabs" class="line"><button id="activeProjects" aria-pressed="true">Projects</button><button id="deletedProjects" aria-pressed="false">Trash</button></div>
+<dialog id="library" aria-labelledby="libraryHeading">
+ <div class="line"><strong id="libraryHeading">Open project</strong><span class="space"></span><button id="openFolder">Open folder&hellip;</button><button id="dismiss">Close</button></div>
+ <small id="folderHint">Open a .stemlab folder in place or import a folder of audio files as a new project.</small>
+ <div id="projectTabs" class="line"><button id="activeProjects" aria-pressed="true">Projects</button><button id="deletedProjects" aria-pressed="false">Archived</button></div>
  <input type="search" id="search" placeholder="Find a project" aria-label="Find a project">
  <div id="results"></div>
  <small id="libraryNote" role="status"></small>
 </dialog>
+<dialog id="confirmRecent" aria-labelledby="recentHeading" aria-describedby="recentName recentHint">
+ <strong id="recentHeading">Remove from Recents?</strong>
+ <p id="recentName"></p>
+ <p id="recentHint">The project and its audio will stay in your library. Reopen it from Open project to show it here again.</p>
+ <div class="line"><span class="space"></span><button id="keepRecent" autofocus>Cancel</button><button id="removeRecent">Remove from Recents</button></div>
+</dialog>
 <dialog id="confirmTrash">
- <strong>Move project to Trash?</strong>
+ <strong>Archive project?</strong>
  <p id="trashName"></p>
- <p>You can restore the project and its tracks from Open project → Trash. Audio files stay in your library.</p>
- <div class="line"><span class="space"></span><button id="keepProject" autofocus>Cancel</button><button id="trashProject">Move to Trash</button></div>
+ <p>This hides the project from the active list. Its folder stays in place. Restore it from Open project under Archived.</p>
+ <div class="line"><span class="space"></span><button id="keepProject" autofocus>Cancel</button><button id="trashProject">Archive</button></div>
 </dialog>
 <dialog id="create">
  <form id="nameForm">
-  <strong>New project</strong>
+  <strong id="nameHeading">New project</strong>
+  <small id="copyHint" hidden></small>
   <label>Project name<input id="name" maxlength="100" required autocomplete="off" placeholder="Untitled session"></label>
+  <div class="line"><small id="projectParent"></small><button type="button" id="chooseParent">Browse&hellip;</button></div>
+  <small id="nameStatus" role="status"></small>
   <div class="line"><span class="space"></span><button type="button" id="cancel">Cancel</button><button id="confirm">Create</button></div>
  </form>
 </dialog>
 <main>
+<div id="projectWarning" role="alert" hidden></div>
 <header>
- <button id="toggle" aria-label="Toggle sidebar" aria-expanded="true" title="Toggle sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg></button>
  <h1 id="title">Projects</h1>
  <span class="space"></span><small id="info"></small>
  <div class="line" id="history">
@@ -240,14 +273,19 @@
  <h2 id="welcomeTitle">Your projects</h2>
  <p id="intro"></p>
  <div class="line"><button id="start">＋ New project</button><button id="pick">Open project</button></div>
+ <div id="firstRun" hidden>
+  <div class="setupRow"><div>Audio output<small id="firstOutput" role="status"></small></div><button id="firstAudio">Audio settings</button></div>
+  <div class="setupRow"><div>Project folder<small id="firstPath"></small></div><button id="firstProjects">Change folder</button></div>
+  <div class="setupRow"><div>Stem separation <span>Optional</span><small id="firstModelHint">Choose a model to split a song into instruments. Mixing works without one.</small></div><button id="firstModels">Model setup</button></div>
+ </div>
  <div id="quick"></div>
 </div>
 <div id="workspace" hidden>
 <div id="workControls">
 <section id="tools">
-  <button id="home" aria-label="Return to start" title="Return to start (Home)">❙◀</button>
-  <button id="play" aria-label="Play or pause" title="Play or pause (Space)">▶</button>
-  <button id="stop" aria-label="Stop" title="Stop and rewind">■</button>
+  <button id="home" aria-label="Return to start" title="Return to start (Home)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h2v14H5zM19 5 9 12l10 7z"/></svg></button>
+  <button id="play" aria-label="Play or pause" title="Play or pause (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+  <button id="stop" aria-label="Stop" title="Stop and rewind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg></button>
   <time id="now">0:00.0</time><small id="end">/ 0:00</small>
   <button id="countButton" popovertarget="countOptions" aria-label="Count-in settings">Count-in</button>
   <div id="countOptions" popover>
@@ -264,7 +302,11 @@
     </div>
     <small id="countHint"></small>
   </div>
-  <div id="meter"><div></div></div>
+  <div id="masterStrip">
+    <div class="line"><label for="masterGain">Master</label><output id="masterValue" for="masterGain">0.0 dB</output></div>
+    <input type="range" id="masterGain" min="0" max="100" step="0.5" value="75" title="Master gain · Double-click to reset to 0 dB">
+    <div id="meter" title="Output peak after master gain"><div></div></div>
+  </div>
   <span class="space"></span>
   <small id="selection"></small>
   <button id="merge" hidden>Merge</button>
@@ -272,26 +314,25 @@
   <button id="exportMenuButton" popovertarget="exportMenu" aria-label="Export options">Export &#9662;</button>
   <div id="exportMenu" popover>
     <button id="export">Audio mix or tracks</button>
-    <button id="saveTab" hidden>Guitar tab (.gp5)</button>
-    <button id="scoreExport" hidden>Multitrack score (.gp5)</button>
+    <button id="exportFolder">Save a copy&hellip;</button>
+    <button id="scoreExport" hidden>Guitar Pro (.gp5)</button>
   </div>
 </section>
 <div id="musicBar" hidden>
   <div class="line viewRow">
-    <div id="views" role="group" aria-label="Workspace">
-      <button id="mixerToggle" aria-pressed="true">Mixer</button>
+    <div id="views" role="group" aria-label="Analysis view" hidden>
+      <button id="overviewToggle" aria-pressed="false">Overview</button>
       <button id="sheetToggle" aria-pressed="false">Chord sheet</button>
-      <button id="tabToggle" aria-pressed="false">Guitar tab</button>
     </div>
-    <span class="space"></span><span id="liveHarmony"></span>
-    <div class="line" id="layers">
+    <span id="musicSummary"></span><span id="liveHarmony"></span>
+    <span class="space"></span><div class="line" id="layers">
       <button id="beatsToggle" aria-pressed="true">Grid</button>
       <button id="chordsToggle" aria-pressed="true">Chords</button>
       <button id="notesToggle" aria-pressed="true">Notes</button>
     </div>
   </div>
-  <div class="line analysisRow">
-  <button id="analyze">Analyze</button>
+  <div class="line analysisRow" id="analysisRow" hidden>
+  <label for="musicSource">Track</label>
   <select id="musicSource" aria-label="Current track"></select>
   <select id="trackInstrument" aria-label="Track instrument" title="Instrument for analysis and notation"></select>
   <select id="chordMode" aria-label="Chord interpretation" hidden>
@@ -300,7 +341,7 @@
     <option value="basic">Hybrid · Basic</option>
     <option value="original">Original chords</option>
   </select>
-  <span id="musicSummary"></span>
+  <span class="space"></span><button id="analyze">Analyze track</button>
   </div>
 </div>
 <div id="sheetControls" hidden>
@@ -308,14 +349,17 @@
     <button id="prevChord">Previous chord</button><button id="nextChord">Next chord</button>
     <label><input type="checkbox" id="followChord" checked> Follow</label>
   </div>
-  <div class="line" id="tabTools" hidden>
-    <label>Tuning <select id="tabTuning"></select></label>
-    <label>Capo <select id="tabCapo"></select></label>
-    <small id="tabInfo" role="status"></small><span class="space"></span>
-  </div>
 </div>
 </div>
 <div id="job" class="line" hidden><b id="jobName"></b><progress id="jobMeter"></progress><small id="jobInfo" role="status"></small><button id="jobCancel">Cancel</button></div>
+<div id="analysisOverview" hidden>
+  <div class="line"><h2 id="reportName"></h2><span class="space"></span><small id="reportLength"></small></div>
+  <div id="reportMetrics"></div>
+  <p id="reportDetail"></p>
+  <div class="line"><h3>Project tracks</h3><span class="space"></span><small id="reportCount"></small></div>
+  <div class="reportRow reportHeader"><span>Track</span><span>Tempo</span><span>Key</span><span>Chords</span><span>Notes</span></div>
+  <div id="reportTracks"></div>
+</div>
 <div id="sheetPanel" hidden>
   <div id="sheetBars"></div>
 </div>
@@ -340,7 +384,10 @@
 </main>
 <div id="trackMenu" popover="auto" aria-label="Track actions">
  <button id="editTrack">Rename &amp; color…</button>
+ <button id="menuPitch">Pitch shift&hellip;</button>
  <button id="duplicate">Duplicate</button>
+ <button id="menuSections">Move sections…</button>
+ <button id="menuMergeSections">Merge sections…</button>
  <button id="menuMerge">Merge selected…</button>
  <button id="menuExport">Export…</button>
  <button id="menuSeparate">Process…</button>
@@ -352,10 +399,59 @@
  <button id="outdent">Move out one level</button>
  <hr><button id="remove">Remove from project…</button>
 </div>
+<dialog id="mergeParts" aria-labelledby="partsTitle">
+ <form id="partsForm">
+  <strong id="partsTitle">Merge sections</strong>
+  <div class="line partsOptions">
+   <label>New track name<input id="partsName" maxlength="100" required autocomplete="off"></label>
+   <label>Source audio<select id="partsMode"><option value="copy">Copy · keep originals</option><option value="move">Move · clear sections</option></select></label>
+  </div>
+  <div class="line partsLockBar">
+   <label><input type="checkbox" id="partsLock" checked> Lock selections</label>
+   <small id="partsHelp"></small>
+  </div>
+  <div id="partsLanes"></div>
+  <p id="partsHint"></p>
+  <small role="alert" id="partsError"></small>
+  <div class="line"><small id="partsCount"></small><span class="space"></span><button type="button" id="partsCancel">Cancel</button><button id="partsApply">Merge sections</button></div>
+ </form>
+</dialog>
+<dialog id="sections" aria-labelledby="sectionsTitle">
+ <form id="sectionsForm">
+  <strong id="sectionsTitle">Move sections</strong>
+  <div id="sectionSource"></div>
+  <small>Drag across the waveform to add a section, then choose where it goes. Click to set a split point.</small>
+  <canvas id="sectionWave" width="1800" height="210" aria-label="Source waveform"></canvas>
+  <div class="line"><small>0:00</small><span class="space"></span><small id="sectionLength"></small></div>
+  <div class="line sectionTools">
+   <button type="button" id="sectionAdd">Add section</button>
+   <button type="button" id="sectionSplit">Split at cursor</button>
+   <span class="space"></span><small id="sectionCursor"></small>
+  </div>
+  <div id="sectionRows"></div>
+  <p>Moves audio at its original time, before gain and pan. Unselected audio stays on the source. Track controls stay in place.</p>
+  <small id="sectionError" role="alert"></small>
+  <div class="line"><span class="space"></span><button type="button" id="sectionCancel">Cancel</button><button id="sectionApply">Move sections</button></div>
+ </form>
+</dialog>
+<dialog id="pitchDialog" aria-labelledby="pitchTitle">
+ <strong id="pitchTitle">Pitch shift</strong>
+ <p id="pitchNames"></p>
+ <div class="line"><label for="pitchSteps">Semitones</label><span class="space"></span><output id="pitchValue" for="pitchSteps"></output></div>
+ <div class="line"><button id="pitchDown" aria-label="Down one semitone">&minus;</button>
+ <input id="pitchSteps" type="range" min="-12" max="12" step="1" value="1">
+ <button id="pitchUp" aria-label="Up one semitone">+</button></div>
+ <label class="line"><input type="checkbox" id="pitchInPlace"> Modify in place</label>
+ <p id="pitchHint"></p>
+ <progress hidden id="pitchProgress"></progress>
+ <p id="pitchStatus" role="status"></p>
+ <div class="line"><span class="space"></span><button id="pitchCancel">Cancel</button><button class="on" id="pitchApply">Create tracks</button></div>
+</dialog>
 <dialog id="actions">
  <form id="actionForm">
   <strong id="actionTitle"></strong>
   <p id="actionList"></p>
+  <button type="button" id="chooseSections" hidden>Merge sections instead…</button>
   <label id="modeField">Export<select id="mode">
     <option value="individual">One file per selected track</option>
     <option value="combined">Selected tracks together</option>

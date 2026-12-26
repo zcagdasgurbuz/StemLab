@@ -10,15 +10,17 @@ from threading import Lock, Thread
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from output import BUFFER_SIZES, DEFAULT_BUFFER, start_output
+from output import BUFFER_SIZES, DEFAULT_BUFFER, start_output, check_output, output_choices
 import webview
 from mixer import Mixer, RATE, Track
-from storage import Library
-import storage_usage
+from projects import Library
+import migration
 import analysis
 import gp5
 from history import History
 from track_edits import edit_tracks
+from section_moves import move_sections, merge_sections
+from pitch import PitchJob
 from render import render, export
 from model_manager import ModelManager, gpu_memory
 
@@ -29,12 +31,13 @@ IDLE_OPTIONS = (0, 1, 5, 10, 15, 30, 60)
 class Bridge:
     def __init__(self, library):
         self._library = library
-        analysis.init(library.db)
+        self._location = None
         self._analysis_worker = None
         self._histories = defaultdict(History)
         self._models = ModelManager(library.root)
         self._key = None
         self._job = None
+        self._pitch = None
         self._ids = []
         self._allow_close = False
         self._mixer = Mixer()
@@ -46,6 +49,8 @@ class Bridge:
             prefs = {}
         if not isinstance(prefs, dict):
             prefs = {}
+        self._output = prefs.get("output") if isinstance(prefs.get("output"), str) else ""
+        self._compact = prefs.get("compact") is True
         self._closed = bool(prefs.get("closed"))
         self._frames = prefs.get("buffer")
         if self._frames not in BUFFER_SIZES:
@@ -64,43 +69,73 @@ class Bridge:
             self._preferences(self._closed, self._frames, minutes)
             self._models.set_idle(minutes)
 
-    def _preferences(self, closed, frames, minutes=None):
+    def set_sidebar(self, compact):
+        with self._commands:
+            self._preferences(self._closed, self._frames, compact=bool(compact))
+
+    def _preferences(self, closed, frames, minutes=None, *, output=None, compact=None, home=None):
+        lib = self._library
+        home = lib.home if home is None else home
+        output = self._output if output is None else output
+        compact = self._compact if compact is None else compact
         if minutes is None:
             minutes = self._minutes
-        if (closed, frames, minutes) != (self._closed, self._frames, self._minutes):
+        if home != lib.home or (closed, frames, minutes, output, compact) != (
+                self._closed, self._frames, self._minutes, self._output, self._compact):
             tmp = self._prefs.with_suffix(".tmp")
-            tmp.write_text(json.dumps(dict(closed=closed, buffer=frames, idle_minutes=minutes)), encoding="utf8")
+            tmp.write_text(json.dumps(dict(closed=closed, buffer=frames, idle_minutes=minutes,
+                                           output=output, compact=compact,
+                                           project_folder=str(home) if home != lib.default_home else None)), encoding="utf8")
             tmp.replace(self._prefs)
+            lib.home = home
+            self._output, self._compact = output, compact
             self._closed, self._frames, self._minutes = closed, frames, minutes
 
-    def _sessions(self):
-        # Only expose local, previously saved sessions. Copy media on first open.
-        result = {}
-        for path in (ROOT / "Projects").glob("*.json"):
-            if len(path.stem) != 32 or not all(c in "0123456789abcdef" for c in path.stem):
-                continue
-            if self._library.db.execute("SELECT 1 FROM projects WHERE id=? UNION ALL SELECT 1 FROM deleted_imports WHERE id=?",
-                                        (path.stem, path.stem)).fetchone():
-                continue
-            try:
-                data = json.loads(path.read_text(encoding="utf-8-sig"))
-                if data["id"] == path.stem and data["tracks"]:
-                    result[path.stem] = path
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
-        return result
-
     def _lists(self):
-        projects = self._library.projects()
-        projects.extend(dict(id=k, name=self._library.session_name(path), legacy=True)
-                        for k, path in self._sessions().items())
-        return dict(projects=projects, trash=self._library.trash())
+        lib = self._library
+        return dict(projects=lib.projects(), trash=lib.trash(), home=str(lib.home), customHome=lib.home != lib.default_home,
+                    warning=" ".join(lib.warnings))
+
+    def set_project_folder(self, reset=False):
+        home = self._library.default_home
+        if not reset:
+            paths = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+            if not paths:
+                return None
+            home = Path(paths if isinstance(paths, str) else paths[0]).resolve(strict=True)
+            if any(p.suffix.lower() == ".stemlab" for p in (home, *home.parents)):
+                raise ValueError("Choose a parent folder outside a StemLab project.")
+            try:
+                with tempfile.TemporaryFile(dir=home):
+                    pass
+            except OSError as exc:
+                raise ValueError("Choose a folder where you can create files.") from exc
+        with self._commands:
+            self._preferences(self._closed, self._frames, home=home)
+            return dict(home=str(home), customHome=home != self._library.default_home)
+
+    def project_location(self):
+        paths = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        if paths:
+            self._location = Path(paths if isinstance(paths, str) else paths[0])
+            return str(self._location)
+
+    def show_folder(self, key):
+        folder = self._library.folder(key)
+        if not folder.is_dir():
+            raise ValueError("Folder not found. Locate the project with Open folder.")
+        os.startfile(str(folder))
+
+    def hide_recent(self, key):
+        with self._commands:
+            self._library.set_recent(key, False)
 
     def _load(self, key, editing=False):
         lib = self._library
         projects = lib.projects()
         if key and key not in {p["id"] for p in projects}:
             raise ValueError("Unknown project")
+        lib.activate(key)
         rows = lib.tracks(key)
         tracks, settings, offline = [], [], []
         cached = {}
@@ -119,9 +154,6 @@ class Bridge:
                 offline.append(r["name"])
             tracks.append(track)
             settings.append(dict(gain=r["gain_db"], pan=r["pan"], solo=bool(r["solo"]), mute=bool(r["mute"])))
-        if key:
-            with lib.db:
-                lib.touch(key)
         self._preferences(key is None, self._frames)
         if key is None and self._stream:
             self._mixer.transport(False)
@@ -129,17 +161,24 @@ class Bridge:
             self._stream.close()
             self._stream = None
             self._mixer = Mixer()
-        self._mixer.load(tracks, settings, preserve=editing)
+        self._mixer.load(tracks, settings, preserve=editing, master_db=lib.master_gain(key))
         self._key, self._ids = key, [r["id"] for r in rows]
-        return dict(project=key, analysis=analysis.view(lib.db, key), **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
-                    length=self._mixer.length, rate=RATE, settings=settings,
+        return dict(project=key, masterDb=self._mixer.master_db, analysis=analysis.summarize(lib.analysis_rows(key)), **self._lists(), buffer=self._frames, idle=self._minutes, offline=offline,
+                    compact=self._compact, length=self._mixer.length, rate=RATE, settings=settings,
                     tracks=[dict(id=k, name=t.name, instrument=r["instrument"], color=r["color"], kind=r["kind"], parent=r["parent_name"], group=r["group_id"], source=bool(r["is_source"]), frames=len(t.samples), peaks=t.peaks)
                             for k,t,r in zip(self._ids, tracks, rows)])
 
     def startup(self):
         with self._commands:
-            projects = self._library.projects()
-            return self._load(projects[0]["id"] if projects and not self._closed else None)
+            lib = self._library
+            try:
+                migration.migrate(lib)
+                projects = lib.projects()
+                if projects and not self._closed:
+                    return self._load(projects[0]["id"])
+            except Exception as exc:
+                lib.warnings.append(str(exc))
+            return self._load(None)
 
     def project(self, action, value):
         with self._commands:
@@ -149,14 +188,35 @@ class Bridge:
                 if value == self._key:
                     return self._load(None)
                 return self._lists()
-            if action == "new":
-                return self._load(self._library.create(value))
+            if action in ("duplicate", "new"):
+                parent = self._location if value.get("custom") else self._library.home
+                if not parent:
+                    raise ValueError("Choose a folder first.")
+                if action == "duplicate":
+                    return self._load(self._library.duplicate_project(value["source"], value["name"], parent))
+                return self._load(self._library.create(value["name"], parent))
             if action == "close":
                 return self._load(None)
             if action == "open":
-                path = self._sessions().get(value)
-                return self._load(self._library.legacy(path) if path else value)
+                self._library.set_recent(value, True)
+                return self._load(value)
             raise ValueError("Invalid project action")
+
+    def project_folder(self, export_key=None):
+        folders = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        if not folders:
+            return None
+        folder = Path(folders if isinstance(folders, str) else folders[0])
+        with self._commands:
+            self._idle()
+            if export_key is not None:
+                if self._key != export_key:
+                    raise ValueError("Project changed. Choose Export again.")
+                lib = self._library
+                with lib.access(export_key) as doc:
+                    return str(lib.make(doc["name"], folder, template=doc, source=lib.folder(export_key),
+                                        unique=True, register=False))
+            return self._load(self._library.open_folder(folder))
 
     def choose(self):
         files = self._window.create_file_dialog(
@@ -199,6 +259,48 @@ class Bridge:
                     selected = edit_tracks(self._library, key, ids, action, name, color, path, levels)
             return dict(session=self._load(key, editing=True), selected=selected)
 
+    def pitch_shift(self, key, ids, semitones, in_place=False):
+        with self._commands:
+            self._idle()
+            tracks, _ = self._selection(key, ids)
+            job = self._pitch = PitchJob()
+            try:
+                with self._histories[key].record(self._library, key, "pitch shift"):
+                    outputs = job.run(self._library, key, ids, [len(t.samples) for t in tracks],
+                                      semitones, in_place)
+                if outputs:
+                    return dict(session=self._load(key, editing=True), outputs=outputs)
+            finally:
+                self._pitch = None
+
+    def pitch_status(self):
+        job = self._pitch
+        return job.status if job else ""
+
+    def pitch_cancel(self):
+        job = self._pitch
+        if job:
+            job.cancel.set()
+
+    def move_sections(self, key, source, sections):
+        with self._commands:
+            self._idle()
+            self._selection(key, [source])
+            tracks = dict(zip(self._ids, self._mixer.tracks, strict=True))
+            with self._histories[key].record(self._library, key, "move sections"):
+                selected = move_sections(self._library, key, tracks, source, sections)
+            return dict(session=self._load(key, editing=True), selected=selected)
+
+    def merge_sections(self, key, sections, name, mode):
+        with self._commands:
+            self._idle()
+            if not key or key != self._key:
+                raise ValueError("Project changed.")
+            tracks = dict(zip(self._ids, self._mixer.tracks, strict=True))
+            with self._histories[key].record(self._library, key, "merge sections"):
+                selected = merge_sections(self._library, key, tracks, sections, name, mode)
+            return dict(session=self._load(key, editing=True), selected=selected)
+
     def export_tab(self, score):
         selection = self._window.create_file_dialog(
             webview.FileDialog.SAVE, save_filename="Score.gp5" if "parts" in score else "Guitar.gp5",
@@ -220,7 +322,8 @@ class Bridge:
             if not folders:
                 return None
             folder = Path(folders[0])
-            paths = export(folder, tracks, settings, mode, subtype, levels, name, fmt, peak_mode, target_db)
+            paths = export(folder, tracks, settings, mode, subtype, levels, name, fmt, peak_mode, target_db,
+                           master_db=self._mixer.master_db)
             try:
                 pref.write_text(str(folder), encoding="utf8")
             except OSError:
@@ -237,13 +340,13 @@ class Bridge:
             self._mixer.reorder(indices)
             self._ids = ids
 
-    def mix(self, settings, gesture):
+    def mix(self, settings, gesture, master_db):
         with self._commands:
             key = self._key
-            if key and self._mixer.settings != settings:
+            if key and (self._mixer.settings != settings or self._mixer.master_db != master_db):
                 with self._histories[key].record(self._library, key, "mixer change",
-                                                 self._mixer.settings, gesture):
-                    self._mixer.mix(settings)
+                                                 self._mixer.settings, gesture, self._mixer.master_db):
+                    self._mixer.mix(settings, master_db)
 
     def history_step(self, key, direction):
         with self._commands:
@@ -254,11 +357,11 @@ class Bridge:
             if label:
                 return dict(label=label, session=self._load(key, editing=True))
 
-    def save(self, key, ids, settings):
+    def save(self, key, ids, settings, master_db):
         with self._commands:
             if key != self._key or ids != self._ids:
                 raise ValueError("Project changed. Save cancelled.")
-            self._library.save(key, ids, settings)
+            self._library.save(key, ids, settings, master_db)
 
     def _closing(self):
         # WinForms must return to its event loop before JavaScript can flush edits.
@@ -286,30 +389,23 @@ class Bridge:
                 self._analysis_worker.kill()
 
     def storage_report(self):
+        from storage_usage import folder_size, CACHE, FOLDER
         with self._commands:
             self._idle()
-            return storage_usage.report(self._library)
+            lib = self._library
+            projects = []
+            for item in lib.projects() + lib.trash():
+                folder = lib.folder(item["id"])
+                projects.append(dict(item, size=folder_size(folder) if folder.is_dir() else None))
+            models = folder_size(lib.root / "models") + folder_size(FOLDER) + folder_size(CACHE / "analysis-models")
+            cache = sum(folder_size(p) for p in (lib.root / "WebView", lib.staging, CACHE / "uv"))
+            return dict(projects=projects, models=models, cache=cache)
 
-    def trash_preview(self, key):
-        with self._commands:
-            self._idle()
-            return storage_usage.trash_plan(self._library, key)[0]
+    def model_setup(self, device):
+        return self._models.setup_runtime(device)
 
-    def trash_delete(self, key, preview):
-        with self._commands:
-            self._idle()
-            result = storage_usage.purge_trash(self._library, key, preview)
-            for project in preview["projects"]:
-                self._histories.pop(project["id"], None)
-            return dict(**result, lists=self._lists())
-
-    def storage_cleanup(self, preview):
-        with self._commands:
-            self._idle()
-            return storage_usage.cleanup(self._library, preview)
-
-    def model_catalog(self):
-        return self._models.catalog()
+    def model_catalog(self, refresh=False):
+        return self._models.catalog(refresh)
 
     def model_folder(self, index):
         if index is None:
@@ -320,11 +416,15 @@ class Bridge:
             self._models.folder(remove=index)
 
     def model_link(self, key):
-        links = dict(catalog="https://github.com/tucktuckg00se/intersect-stem-models/releases",
+        links = dict(uv="https://docs.astral.sh/uv/getting-started/installation/",
+                     roformer="https://huggingface.co/Blakus/bs_roformer_sw_6stem",
+                     mega="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21",
                      runtime="https://onnxruntime.ai/docs/install/",
                      cuda="https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html",
                      python="https://www.python.org/downloads/windows/")
-        if key == "folder":
+        if key == "setup-log" and (ROOT / "Cache/separator-setup.log").is_file():
+            os.startfile(str(ROOT / "Cache/separator-setup.log"))
+        elif key == "folder":
             os.startfile(str(self._models.local))
         elif key in links:
             import webbrowser
@@ -394,7 +494,7 @@ class Bridge:
                 name = self._mixer.tracks[index].name
                 self._ids[index+1:index+1] = ids
                 settings = self._mixer.replace_source(index, tracks)
-                return dict(settings=settings, tracks=[
+                return dict(settings=settings, projects=self._lists()["projects"], tracks=[
                     dict(id=k, name=t.name, parent=name, group=parent, frames=length, peaks=t.peaks)
                     for k, t in zip(ids, tracks)])
             finally:
@@ -407,22 +507,37 @@ class Bridge:
     def model_memory(self):
         return gpu_memory()
 
+    def audio_outputs(self):
+        with self._commands:
+            return dict(**output_choices(), selected=self._output)
+
+    def set_output(self, name):
+        with self._commands:
+            if self._mixer.playing:
+                raise ValueError("Pause before changing the output device.")
+            check_output(name)
+            self._reset_output()
+            self._preferences(self._closed, self._frames, output=name)
+
+    def _reset_output(self):
+        if self._stream:
+            self._stream.close()
+            self._stream = None
+        self._mixer.underruns = 0
+
     def set_buffer(self, frames):
         if frames not in BUFFER_SIZES:
             raise ValueError("Unsupported buffer")
         with self._commands:
             if self._mixer.playing:
                 raise ValueError("Pause before changing the output buffer.")
-            if self._stream:
-                self._stream.close()
-                self._stream = None
+            self._reset_output()
             self._preferences(self._closed, frames)
-            self._mixer.underruns = 0
 
     def transport(self, playing, frame, count_in=None):
         with self._commands:
             if playing and self._stream is None:
-                self._stream = start_output(self._mixer.render, self._frames)
+                self._stream = start_output(self._mixer.render, self._frames, self._output)
             self._mixer.transport(playing, frame, count_in)
             return self.status()
 
@@ -440,7 +555,8 @@ def main():
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("StemLab.Desktop")
     root = Path(os.environ.get("STEMLAB_LIBRARY") or Path(os.environ["LOCALAPPDATA"]) / "StemLab")
-    library = Library(root)
+    home = None if os.environ.get("STEMLAB_LIBRARY") else Path.home() / "Documents" / "StemLab"
+    library = Library(root, home)
     api = Bridge(library)
     ui = ROOT / "frontend"
     html = (ui / "index.html").read_text(encoding="utf8")

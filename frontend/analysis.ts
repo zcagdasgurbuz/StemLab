@@ -82,8 +82,12 @@ function playingAttacks(events:Attack[],t:number){
   return result
 }
 
-function availableViews(chords:TimedLabel[],notes:TimedLabel[]){
-  return {sheet:!!(chords.length||notes.length),tab:notes.some(n=>n[3]!=='drums')}
+type WorkspaceView='mixer'|'overview'|'sheet'
+function hasSheet(chords:TimedLabel[],notes:TimedLabel[]){
+  return !!(chords.length||notes.length)
+}
+function resolveView(view:WorkspaceView,sheetReady:boolean):WorkspaceView{
+  return view==='sheet'&&!sheetReady?'overview':view
 }
 
 let cancelAnalysis:()=>Promise<void>
@@ -105,12 +109,6 @@ function bindAnalysis(){
   const instrument=el('noteInstrument') as HTMLSelectElement
   const filter=el('sheetInstrument') as HTMLSelectElement
   filter.onchange=draw
-  const tuning=el('tabTuning') as HTMLSelectElement,capo=el('tabCapo') as HTMLSelectElement
-  for(const name of Object.keys(tunings))tuning.add(new Option(name,name))
-  for(let i=0;i<=12;i++)capo.add(new Option(i?String(i):'None',String(i)))
-  tuning.onchange=capo.onchange=draw
-  const tabToggle=el('tabToggle'),saveTab=el('saveTab') as HTMLButtonElement
-  let tabScore:TabScore|null=null,saving=false
   const assigned=el('trackInstrument') as HTMLSelectElement
   assigned.add(new Option('Auto instrument',''))
   for(const id of Object.keys(scorePrograms))assigned.add(new Option(id==='voice'?'Vocals':instrumentName(id),id))
@@ -125,20 +123,6 @@ function bindAnalysis(){
     if(source.value===selectedId&&assigned.dataset.multi===String(selection.size>1))return false
     source.value=selectedId
     return true
-  }
-  saveTab.onclick=async()=>{
-    if(!tabScore||saving)return
-    const score=tabScore
-    saving=saveTab.disabled=true
-    text('tabInfo','Saving GP5...')
-    try{
-      const path=await api.export_tab(score)
-      text('tabInfo',path?'Saved '+path:'Export cancelled')
-    }catch(e){
-      text('tabInfo',e instanceof Error?e.message:String(e))
-      error(e)
-    }
-    finally{saving=false;saveTab.disabled=!tabScore?.notes.length}
   }
   let problems:Record<string,string>={}
   let specialists:SpecialistMap={}
@@ -192,7 +176,12 @@ function bindAnalysis(){
     const map=session.analysis||{}
     el('musicBar').hidden=!session.length
     if(!session.length)el('chordRow').hidden=true
-    if(!session.length||!Object.keys(map).length)setSheet(false)
+    input('mixerToggle').disabled=!session.project
+    input('analysisToggle').disabled=!session.length
+    if(!session.length||session.project!==workspaceProject){
+      workspaceProject=session.project
+      setView('mixer')
+    }
     if(previous!==map||previousTracks!==session.tracks){
       previousTracks=session.tracks
       previous=map
@@ -200,7 +189,7 @@ function bindAnalysis(){
       source.value=selectedId
     }
     el('scoreExport').hidden=!Object.values(map).some(entry=>entry.result.notes?.length)
-    input('analyze').disabled=analyzing||separating||!session.length
+    input('analyze').disabled=analyzing||separating||!session.tracks[selectedIndex()]?.frames
     musicPosition(time)
   }
   drawMusic=()=>{
@@ -232,56 +221,38 @@ function bindAnalysis(){
     filter.value=part
     filter.hidden=parts.length<2
     const notes=part?allNotes.filter(n=>n[3]===part):allNotes
-    const views=availableViews(chords,notes)
-    const sheetReady=!!entry&&views.sheet
+    const sheetReady=!!entry&&hasSheet(chords,notes)
     const currentTrack=session.tracks.find(t=>t.id===source.value)
     assigned.dataset.multi=String(selection.size>1)
     assigned.hidden=parts.length>1||!currentTrack||selection.size>1
     assigned.value=currentTrack?.instrument||''
     assigned.title='Instrument for '+(currentTrack?.name||'track')+' - saved automatically'
-    const canTab=views.tab
     const sheetButton=el('sheetToggle') as HTMLButtonElement
     sheetButton.disabled=!sheetReady
     sheetButton.title=sheetReady?'View chords and notes':'Analyze chords or notes for this track first'
-    ;(tabToggle as HTMLButtonElement).disabled=!canTab
-    tabToggle.title=canTab?'Arrange pitched notes for guitar':'Analyze pitched notes for this track first'
-    if(!canTab&&enabled('tab'))switchViewState('sheet')
+    const next=resolveView(currentView,sheetReady)
+    if(next!==currentView)setView(next)
+    if(currentView==='overview')chordMode.hidden=true
+    input('analyze').disabled=analyzing||separating||!currentTrack?.frames
     const title=chords.length?'Chord sheet':'Note sheet'
+    text('sheetToggle',sheetReady?title:'Sheet')
+    text('analyze',entry?'Reanalyze':'Analyze track')
 
     text('sheetTitle',title)
     el('prevChord').hidden=el('nextChord').hidden=!chords.length
-    if(!sheetReady&&!el('sheetPanel').hidden){setSheet(false);draw();return}
     const sheet=!el('sheetPanel').hidden
     el('beatsToggle').hidden=!music.bpm
     el('chordsToggle').hidden=sheet||!chords.length
     el('notesToggle').hidden=sheet?!notes.length||!chords.length:!hasNotes
     const summary=describe(music)
-    text('musicSummary',entry?(summary==='4/4'&&!music.bpm?(music.notes?.length?music.notes.length+' notes':'No clear estimate'):summary):'Find tempo, key, chords or notes')
+    text('musicSummary',enabled('mixer')&&entry?(summary==='4/4'&&!music.bpm?(music.notes?.length?music.notes.length+' notes':'No clear estimate'):summary):'')
     el('musicSummary').title=entry?'Estimates with manual settings applied. Meter is set manually.':''
     const grid=music.bpm&&enabled('beats')
-    saveTab.hidden=!sheet||!enabled('tab')
+    if(currentView==='overview'){
+      showOverview(map, music, useSong?session.tracks.find(t=>t.id===timingId)?.name:undefined)
+      return
+    }
     if(sheet){
-      const tab=enabled('tab')
-      el('tabTools').hidden=!tab
-      el('sheetBars').classList.toggle('guitarTab',tab)
-      tabScore=null
-      if(tab){
-        text('sheetTitle','Guitar tab')
-        el('beatsToggle').hidden=el('notesToggle').hidden=el('nextChord').hidden=el('prevChord').hidden=chordMode.hidden=true
-        const plan=arrangeTab(notes,bars,music.bpm||120,num,den,tunings[tuning.value],Number(capo.value),detected?music.beats||[]:undefined,length)
-        tabScore=plan.score
-        saveTab.disabled=saving||!tabScore.notes.length
-        text('sheetTiming','1/16 grid | '+tabScore.tempo+' BPM'+(!music.bpm?' (default)':'')+' | '+music.meter)
-        text('tabInfo',tabScore.notes.length+' notes'+(plan.omitted?' | '+plan.omitted+' merged or unplayable':'')+
-          (detected?' | Follows recording':''))
-        const view=renderTab(plan,seek)
-        cells=view.cells
-        noteAttacks=view.attacks
-        currentCell=activeBeat=null
-        activeNotes=[]
-        musicPosition(time)
-        return
-      }
       renderSheet(chords,enabled('notes')||!chords.length?notes:[],bars,length,ending,
         (useSong?'Song · ':'')+(detected?music.repaired?'Repaired beat grid':'Detected downbeats':music.bpm?'Fixed grid':'Time ranges'),
         !!music.bpm,detected?music.beats:undefined,beat,num)
@@ -289,9 +260,11 @@ function bindAnalysis(){
       return
     }
     const px=width/duration
+    // Closely spaced grid lines should leave the waveform visible.
+    const barColor=bar*px<9?'#82ebc022':'#82ebc044'
     const markers=grid&&detected?bars.map(t=>{
       const x=t*px
-      return 'transparent '+x+'px,#82ebc044 '+x+'px '+(x+1)+'px,transparent '+(x+1)+'px'
+      return 'transparent '+x+'px,'+barColor+' '+x+'px '+(x+1)+'px,transparent '+(x+1)+'px'
     }).join(','):''
     for(const lane of document.querySelectorAll<HTMLElement>('#desk .lane')){
       if(grid&&detected){
@@ -300,7 +273,7 @@ function bindAnalysis(){
         lane.style.backgroundPosition='0 0'
         continue
       }
-      lane.style.backgroundImage=grid?'linear-gradient(to right,#82ebc044 1px,transparent 1px)'+(beat*px>=5?',linear-gradient(to right,#82ebc019 1px,transparent 1px)':''):''
+      lane.style.backgroundImage=grid?'linear-gradient(to right,'+barColor+' 1px,transparent 1px)'+(beat*px>=8?',linear-gradient(to right,#82ebc019 1px,transparent 1px)':''):''
       lane.style.backgroundSize=grid?bar*px+'px 100%, '+beat*px+'px 100%':''
       lane.style.backgroundPosition=grid?offset*px+'px 0':''
     }
@@ -365,12 +338,21 @@ function bindAnalysis(){
   let currentEvent=-1
   let activeNotes:HTMLElement[]=[]
   let noteAttacks:Attack[]=[]
-  function setSheet(open:boolean){
-    if(!open)switchViewState('mixer')
+  let workspaceProject:string|null=null
+  let currentView:WorkspaceView='mixer'
+  function setView(view:WorkspaceView){
+    currentView=view
+    const mixer=view==='mixer', open=view==='sheet'
+    for(const name of ['mixer','overview','sheet'])el(name+'Toggle').setAttribute('aria-pressed',String(name===view))
+    el('workspace').classList.toggle('analyzingView',!mixer)
+    el('analysisToggle').setAttribute('aria-pressed',String(!mixer))
+    el('views').hidden=el('analysisRow').hidden=mixer
+    el('analysisOverview').hidden=view!=='overview'
+    el('layers').hidden=view==='overview'
     el('sheetControls').hidden=!open
     el('sheetPanel').hidden=!open
-    el('liveHarmony').hidden=open
-    el('desk').hidden=open
+    el('liveHarmony').hidden=!mixer
+    el('desk').hidden=!mixer
     if(!open){
       el('sheetBars').replaceChildren()
       cells=[]
@@ -387,17 +369,68 @@ function bindAnalysis(){
   }
   el('prevChord').onclick=()=>jump(-1)
   el('nextChord').onclick=()=>jump(1)
-  function switchViewState(view:string){
-    for(const name of ['mixer','sheet','tab'])el(name+'Toggle').setAttribute('aria-pressed',String(name===view))
-  }
-  for(const name of ['mixer','sheet','tab']){
+  el('analysisToggle').onclick=()=>el('overviewToggle').click()
+  for(const name of ['mixer','overview','sheet'] as const){
     el(name+'Toggle').onclick=()=>{
       if(enabled(name))return
-      switchViewState(name)
-      setSheet(name!=='mixer')
+      setView(name)
       document.querySelector('main')!.scrollTop=0
       draw()
     }
+  }
+  function showOverview(map:AnalysisMap, music:Overrides, timingSource?:string){
+    const target=session.tracks.find(t=>t.id===source.value)
+    if(!target)return
+    const entry=map[target.id]
+    const dash='\u2014'
+    text('reportName',target.name)
+    text('reportLength',clock(target.frames/session.rate))
+    const metrics=[
+      ['Tempo',music.bpm?music.bpm+' BPM':dash],
+      ['Key',music.key||dash],
+      ['Meter',entry&&(music.bpm||entry.overrides.meter)?music.meter||dash:dash],
+      ['Tuning',music.tuning?'A4 '+music.tuning+' Hz':dash]
+    ]
+    el('reportMetrics').replaceChildren(...metrics.map(([label,value])=>{
+      const box=document.createElement('div'),caption=document.createElement('small'),number=document.createElement('b')
+      caption.textContent=label
+      number.textContent=value
+      box.append(caption,number)
+      return box
+    }))
+    const detail=!target.frames?'This track is offline.':!entry?
+      'Choose Analyze track to detect tempo, key, chords or notes for this track.':
+      [entry.reference?'Project timing reference':timingSource?'Timing from '+timingSource:'Independent timing',
+       entry.result.beats?.length?entry.result.beats.length+' beats':'',
+       entry.result.chords?.length?entry.result.chords.length+' chord regions':'',
+       entry.result.notes?.length?entry.result.notes.length+' notes':'',
+       Object.keys(entry.overrides).length?'Manual settings applied':''].filter(Boolean).join('  \u00b7  ')
+    text('reportDetail',detail)
+    text('reportCount',session.tracks.filter(t=>map[t.id]).length+' of '+session.tracks.length+' analyzed')
+    const list=el('reportTracks')
+    const focused=list.contains(document.activeElement)
+    list.replaceChildren(...session.tracks.map((t,i)=>{
+      const button=document.createElement('button'), result=map[t.id]?.result
+      const summary=trackMusic(map,t.id).music
+      button.className='reportRow'
+      button.style.setProperty('--color',trackColor(i))
+      button.setAttribute('aria-pressed',String(t.id===target.id))
+      button.title=t.name
+      const values=[t.name,summary.bpm?summary.bpm+' BPM':dash,summary.key||dash,
+        result?.chords?.length??dash,result?.notes?.length??dash]
+      values.forEach((value,j)=>{
+        const cell=document.createElement('span')
+        if(!j)cell.style.paddingLeft=Math.min(depths[i]||0,4)*10+'px'
+        cell.textContent=String(value)
+        button.append(cell)
+      })
+      button.onclick=()=>{
+        source.value=t.id
+        source.dispatchEvent(new Event('change'))
+      }
+      return button
+    }))
+    if(focused)list.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({preventScroll:true})
   }
   function highlightMeasure(t:number){
     const measure=cells.find(c=>c.start<=t&&t<c.end)
@@ -640,7 +673,7 @@ function bindAnalysis(){
       if(field.value)overrides[k]=Number(field.value)
     }
     const project=session.project!,id=track.value,name=track.selectedOptions[0].text
-    const before={selected:selectedId,source:source.value,sheet:!el('sheetPanel').hidden}
+    const before={selected:selectedId,source:source.value,view:currentView}
     analyzing=true
     input('analyze').disabled=true
     cancel.disabled=false
@@ -658,7 +691,7 @@ function bindAnalysis(){
       const response=await task
       if(session.project===project&&session.tracks.some(t=>t.id===id)){
         const current=source.value
-        const follow=before.selected===selectedId&&current===before.source&&before.sheet===!el('sheetPanel').hidden
+        const follow=before.selected===selectedId&&current===before.source&&before.view===currentView
         session.analysis=response.data
         updateMusicSelection()
         if(follow&&id!==selectedId){
@@ -679,7 +712,7 @@ function bindAnalysis(){
       pending=null
       analyzing=false
       el('analysisJob').hidden=true
-      input('analyze').disabled=separating||!session.length
+      input('analyze').disabled=separating||!session.tracks[selectedIndex()]?.frames
     }
   }
 }

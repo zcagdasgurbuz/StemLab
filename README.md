@@ -2,6 +2,12 @@
 
 A personal Windows workstation for AI stem separation and multitrack listening. Separate tracks locally, audition stems and save mixes. See the [architecture decision](docs/decisions/001-architecture.md).
 
+## Audio and navigation
+
+Pause playback and open **Settings > Audio** to choose Windows default or a specific stereo output. Changes apply on the next play and do not affect exports or Windows settings. Restart StemLab after connecting devices or changing the Windows default. If a saved output is unavailable, choose another device before playing. Start with 1024 frames and try 2048 if you hear pops.
+
+Use the button beside the StemLab name to collapse the sidebar to icons. Hover for labels. The sidebar and output choices are saved across projects and launches.
+
 ## Count-in
 
 Choose **Count-in** next to the transport, then **1 bar** or **2 bars**. Press Play or Space to hear the clicks and see the remaining beats before playback at the cursor. Pause cancels and holds position. Stop cancels and rewinds. Choose **Off** to resume immediately.
@@ -10,11 +16,11 @@ The count follows the selected track's analysis timing, including project timing
 
 ## Guitar tablature and Guitar Pro
 
-For a combined score, run **Notes** analysis on each stem and click **Multitrack GP5** in the mixer or sheet. Choose parts, check instrument assignments, and adjust tuning and capo per guitar or bass. Each mixer track has one row. Expand the instrument count to select individual parts from a mixed track. Each checked instrument becomes a separate GP5 part. Tracks without notes are disabled. Selecting several tracks in the mixer limits the initial selection to those tracks. When both a parent and its analyzed descendants are candidates, only the descendants start checked to avoid doubling.
+For a combined score, run **Notes** analysis on each stem and select **Export > Guitar Pro (.gp5)**. Choose parts, check instrument assignments, and adjust tuning and capo per guitar or bass. Each mixer track has one row. Expand the instrument count to select individual parts from a mixed track. Each checked instrument becomes a separate GP5 part. Tracks without notes are disabled. Selecting several tracks in the mixer limits the initial selection to those tracks. When both a parent and its analyzed descendants are candidates, only the descendants start checked to avoid doubling.
 
 **Timing** defaults to the project reference. All parts share that grid, including pickups, leading silence and trailing rests through the last note. Change the timing source to use another track's grid for the whole score. **Export GP5** writes one editable file with notation and tabs for guitar and bass, percussion for drums, and standard notation for other instruments. GP5 supports seven simultaneous note slots per staff. The export status reports merged or unplayable notes. GP5 names are limited to 40 bytes in the Windows Western encoding.
 
-For a single guitar part, analyze **Notes** on an isolated pitched track, then open **Note sheet** or **Chord sheet** and click **Guitar tab**. Filter to one instrument for mixed transcriptions. Select tuning and capo, click frets to audition the original attacks, then choose **Export GP5**. The file contains one editable six-string part with the displayed fingering. No audio is embedded. Existing virtual environments need the updated requirements.
+For a single guitar part, choose **Export > Guitar Pro (.gp5)**, check only that part and set its instrument, tuning and capo. No audio is embedded. Existing virtual environments need the updated requirements.
 
 The tab uses the song grid or independent track timing. Check the meter and tempo before export. Missing tempo defaults to 120 BPM. Playback follows the recording. GP5 uses a sixteenth-note grid. With automatic beat tracking, StemLab derives a four-beat grid from inconsistent downbeats without changing cached note times. It writes tempo changes, leading rests and the audio tail to the score. Manual timing settings and estimates without detected bars use fixed tempo. For meters other than 4/4, select the meter manually. Early pickups can add leading measures. The arranger favors nearby positions, open strings and keeping notes ringing. It shortens notes when a string is reused, merges duplicate pitches at the same grid position, excludes drums and reports merged or unplayable notes. Fingerings are estimates, and techniques such as slides and bends are not inferred.
 
@@ -31,23 +37,35 @@ py -3.12 -m venv .venv
 .\StemLab.exe
 ```
 
-The launcher prefers the virtual environment, then tries the existing ComfyUI Easy Install interpreter under Documents, then Python on PATH. It installs nothing. The current TypeScript view uses Node to strip types at launch. React and Vite are deferred until packages are available.
+The launcher prefers .venv, then the dedicated Cache/desktop-env environment, then Python on PATH. It installs nothing. The current TypeScript view uses Node to strip types at launch. React and Vite are deferred until packages are available.
 
 ## Projects
 
-The collapsible sidebar holds New project, Open project and Close project. Recent projects lists up to eight sessions. Open project searches the full library. A prototype session appears under its own name. Opening it for the first time copies its WAVs into managed storage and leaves the old files intact.
+In **Settings > Projects**, choose a default folder for new projects, duplicates and imported audio folders. **Restore default** switches back to Documents\StemLab (or the configured library's Projects folder). Changing this setting leaves existing projects in place.
 
-In **Storage → Projects**, choose **Move to Trash** and confirm. Restore it in Storage or in **Open project → Trash**. Audio, track order, mix and project name are retained. Open a legacy session once before moving it to Trash.
+**New project** creates a self-contained .stemlab folder under Documents\StemLab or at your chosen location. **Open project** lists known projects, including those hidden from Recents. **Open folder** opens an existing project in place. Select a folder of loose audio files or an older StemLab.json export to import an independent project instead.
+
+**Duplicate** opens an independent copy. **Save a copy** leaves the current project open. Both copy active audio, groups, mixer settings and analysis. Undo history stays behind. Keep the entire folder together when moving or backing up a project. Close it first and use **Open folder** to reopen it after moving.
+
+Confirm **Remove from Recents** to hide a shortcut. **Archive** and **Restore** in Storage change visibility without deleting any files. To permanently remove a project, close it and manage its folder in Explorer.
 
 Close project saves edits, releases playback and returns to the project screen. Exiting the app with a project open restores it paused at the next launch. Explicitly closing the project leaves the project screen open on restart.
 
-**Add track** copies selected files to the local library. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix returns gain to 0 dB and pan to center, keeping mute and solo choices. Right-click a track to reset just that track. Drag the grip next to its number or use Move up and Move down in the menu. Track order saves with the project.
+**Master** next to Count-in adjusts the entire project from silence to +6 dB. Double-click the fader to return to 0 dB. The meter follows master gain. Playback, the count-in and full-mix exports use this level. Export peak handling runs afterward. Individual files, selected-track exports, merges and processing use their own settings. Reset mix leaves Master alone.
+
+**Add track** copies selected files into the project. They start at frame zero. Adding files to a nonempty project starts the new tracks muted. Identical files share storage, and their mixer settings stay independent. Edits autosave after 300 ms of inactivity and flush on switching or closing. If a write fails, check available disk space and use Retry save. Reset mix returns gain to 0 dB and pan to center, keeping mute and solo choices. Right-click a track to reset just that track. Drag the grip next to its number or use Move up and Move down in the menu. Track order saves with the project.
 
 ### Edit, merge and export
 
 Ctrl-click to select individual tracks or Shift-click for a range of visible tracks. Right-click to rename a track, choose its color, duplicate it, or remove the selection. Duplicates share the original audio. Removal keeps unselected children and stored files.
 
 Use **Ctrl+Z** to undo, **Ctrl+Y** or **Ctrl+Shift+Z** to redo, or use the header arrows. Each project keeps its last 100 edits until StemLab exits. This covers adding and removing tracks, duplication, naming, colors, grouping, ordering, mixer changes, merging and separation. One slider drag is one edit. Redo reuses the stored audio. A new edit clears redo. Exported files and project trash are independent of track history.
+
+Select one or more tracks and right-click **Pitch shift**. Choose a whole number of semitones from -12 to +12. For half-step-down material, select pitched instruments and use +1 to play along in standard tuning. Leave drums unselected to preserve their attacks. Signalsmith Stretch renders a stereo child under each selected track locally, keeping the same frame count. Gain, pan, mute and solo carry over to each child. The originals are muted and retained. Alternatively, check **Modify in place** to replace the selected audio in its existing mixer rows without adding children. Names, grouping and mix settings stay intact. Reanalyze for updated notes. Both modes leave the source files untouched. Undo reverses the entire batch within the session.
+
+Right-click one track and choose **Move sections** to fix audio assigned to the wrong stem. Drag over each part of the waveform and choose a destination per row. To divide the entire track between two destinations, click the boundary and choose **Split at cursor**. Adjust times in seconds or minutes:seconds.milliseconds. Sections cannot overlap. The edit moves the original signal before gain and pan, with 5 ms fades at internal edges. Unselected audio stays in place. Mixer controls carry over, so the audible mix may change when the tracks have different settings. Reanalyze changed tracks as needed. Undo restores the previous versions in one step.
+
+To collect audio from different stems into one track, select two or more tracks, then right-click **Merge sections** or use **Merge → Merge sections instead**. **Lock selections** starts on each time you open the dialog. Drag once on any waveform or use **Add section** to select the same time on every online track. Shorter tracks contribute only where they have audio. Uncheck it to edit each track independently. Locking again keeps your individual edits and links matching ranges. Select at least two sources. Overlaps across tracks mix together at the original times, gaps stay silent, and the result lasts as long as the longest contributing track. **Copy** keeps the originals and starts the new track muted. **Move** removes those sections from their sources and starts the new track unmuted. Both modes use the original signal before gain and pan, including muted tracks. Undo reverses the entire edit.
 
 Choose **Merge** with two or more tracks selected. StemLab renders a muted 32-bit float WAV track, leaving the original tracks unchanged. Select **Apply track gain and pan** to bake in those controls. A merged track can be separated again.
 
@@ -84,13 +102,13 @@ Each separation puts new tracks directly under its source. Older projects group 
 
 Move up and Move down swap whole branches at the same level. Drag the grip to place a branch before or after another one at the destination level. **Nest under previous** makes the preceding sibling its group. **Move out one level** places the branch after its current group. Manual grouping preserves the original separation history shown in Separate.
 
-Open **Storage** to see managed audio, models and cache sizes. Project sizes include removed tracks and count each shared file once per project. The library total counts each stored file once. Savings compare visible track copies across all projects, including Trash, against their unique audio size.
+### Storage and upgrades
 
-In **Storage → Projects**, use **Move to Trash** or **Restore** for reversible changes. **Delete forever** removes one trashed project and **Empty Trash** removes all trashed projects. Both preview the unique audio bytes that would be freed before confirmation. Files still referenced by another project stay in the library. Permanent deletion includes removed tracks and cannot be undone.
+Each folder holds project.json, the previous saved revision, audio, analysis and disposable cache files. The app locks open projects and checks for conflicting edits before saving. Identical audio is stored once within a project. Removing tracks can leave audio in the folder. Save a copy to keep only active tracks.
 
-**Review unused files** previews unreferenced audio objects and abandoned import files. Confirming permanently removes verified candidates after a fresh scan. Removed tracks, archived projects, exports, model files and original imports outside the library are unaffected. Installed runtimes and external folders are excluded from the totals.
+Settings, models and the project list live under %LOCALAPPDATA%\StemLab. Setting STEMLAB_LIBRARY overrides this location and puts default projects in its Projects subfolder.
 
-By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY before launch to choose another folder. Close the app before backing up stemlab.db and objects together. Only one window can write a library at a time. The Git repository excludes library data. See the [storage design](docs/decisions/002-project-storage.md).
+On first launch after upgrading, StemLab copies the old database library into project folders. Allow space for independent copies. The old database and objects remain as a backup and no longer receive edits. Failed conversions retry on restart. Check each converted project before retiring the backup.
 
 ## Listen
 
@@ -104,13 +122,15 @@ By default, the library lives under %LOCALAPPDATA%\StemLab. Set STEMLAB_LIBRARY 
 
 Analysis runs one track at a time in the background. The status bar shows the source track and elapsed time. Keep playing, seeking or mixing while it runs. Cancel stops the worker and keeps previous results. Switching projects leaves the job attached to its original track.
 
-Select a full mix and click **Analyze**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run **Notes** separately. Each waveform shows its own pitch contour. The mixer shows the live chord for the analysis dropdown. Opening the sheet selects the current mixer track if it has chords or notes. Otherwise the dropdown selection stays in effect. Use the dropdown to switch tracks within the sheet.
+Open **Analyze** in the sidebar. **Overview** shows the selected track's estimates and a list of project tracks. Click a row or use the track picker to change the selection in both workspaces. **Sheet** opens when notes or chords are available. Returning to **Mixer** keeps the playback position and track selection.
 
-Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. The dropdown switches between analyzed sources. Reopen Analyze on a track to review its estimates or change settings. **Reanalyze** bypasses the cache and updates the shared estimate only after success. Identical audio with the same analysis configuration shares that result. Each track retains its own manual overrides. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.
+Select a full mix and click **Analyze track**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run **Notes** separately. Each waveform shows its own pitch contour. The mixer shows the live chord for the selected track. Switching to a track without chords or notes in the sheet opens its overview.
+
+Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. Open Analyze on a track to review its estimates or change settings. **Reanalyze** bypasses the cache and updates the shared estimate only after success. Identical audio with the same analysis configuration shares that result. Each track retains its own manual overrides. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.
 
 The local CPU worker estimates a steady tempo and beat phase from spectral flux. It cannot identify downbeats or changing tempos reliably. Meter defaults to 4/4. Pitch-class profiles estimate major/minor keys and triads. Tuning is an estimate relative to A4. The built-in note detector uses autocorrelation for one dominant pitch, so chords and overlapping instruments can produce incorrect notes. Short, silent or ambiguous passages may have no estimates. Review results by ear before transcribing.
 
-The library caches results by audio digest, algorithm version, analysis selection and tuning. Track-specific overrides stay separate, including for duplicate tracks. The mixer displays estimates only. Score editing and tab export are future work.
+The library caches results by audio digest, algorithm version, analysis selection and tuning. Track-specific overrides stay separate, including for duplicate tracks.
 
 ### Neural rhythm and chord analysis
 
@@ -167,9 +187,9 @@ Enable **Notes** during analysis to see note names in the sheet. Select the anal
 
 ## Models
 
-For Demucs, MDX23C, RoFormer, VR and MDX-Net, see the [optional audio-separator worker](docs/models.md#optional-audio-separator-worker). Open **Models → Browse** to search and install models.
+Open **Models > Setup** to check devices and set up model downloads. Existing ONNX models can be added through **Folders** without installing the optional separator. For Demucs, MDX23C, RoFormer, VR and MDX-Net, see the [optional audio-separator worker](docs/models.md#optional-audio-separator-worker). Open **Models → Browse** to search and install models.
 
-The [model manager](docs/models.md) discovers local waveform models, including compatible INTERSECT downloads. Select a device and load or unload a session from the sidebar. Select a track and click Process in the toolbar or its right-click menu. Choose Separation for stems or Restoration for cleanup. Check the track number, name and parent above the model choices. Pick the outputs to keep. On success the source is muted and the new stems take its place in playback. You can split those tracks again. Settings → Unload idle model after defaults to 10 minutes. Select Never to keep it loaded.
+The [model manager](docs/models.md) discovers compatible ONNX files in StemLab model folders and folders you add. Select a device and load or unload a session from the sidebar. Select a track and click Process in the toolbar or its right-click menu. Choose Separation for stems or Restoration for cleanup. Check the track number, name and parent above the model choices. Pick the outputs to keep. On success the source is muted and the new stems take its place in playback. You can split those tracks again. Settings > Models > Unload idle model after defaults to 10 minutes. Select Never to keep it loaded.
 
 ## Verify
 

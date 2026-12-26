@@ -21,6 +21,15 @@ class SeparatorTests(unittest.TestCase):
         self.folder = Path(temp.name)
         self.enterContext(patch.object(catalog, "FOLDER", self.folder))
 
+    @patch("subprocess.run")
+    @patch.object(catalog, "setup_tools", return_value=dict(uv=False, powershell=True, script=True))
+    def test_setup_validation(self, tools, run):
+        with self.assertRaises(ValueError):
+            catalog.setup_runtime("invalid")
+        with self.assertRaisesRegex(RuntimeError, "uv"):
+            catalog.setup_runtime("cpu")
+        run.assert_not_called()
+
     def test_catalog(self):
         for key, spec in catalog.MODELS.items():
             item = catalog.entry(key, ["torch-gpu", "torch-cpu"])

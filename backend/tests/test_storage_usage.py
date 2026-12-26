@@ -12,6 +12,107 @@ from track_edits import edit_tracks
 
 
 class StorageUsageTests(unittest.TestCase):
+    def test_independent_project_copy_survives_purge(self):
+        import analysis
+        import json
+        lib = self.lib
+        analysis.init(lib.db)
+        lib.save_pitch(self.key, {self.track: self.source}, 1)
+        child = lib.tracks(self.key)[1]["id"]
+        lib.set_instrument(child, "electric_bass")
+        edit_tracks(lib, self.key, [child], "edit", "Bass", "#abcd12")
+        with lib.db:
+            lib.write_master(self.key, -4)
+            config = json.dumps(dict(version=analysis.VERSION, tasks=["tempo"]))
+            lib.db.execute("INSERT INTO analysis_cache VALUES (?,?,?)", (self.digest, config, '{"bpm":120}'))
+            lib.db.execute("INSERT INTO track_analysis VALUES (?,?,?,?,?)",
+                           (child, config, '{"bpm":118}', 1, "project"))
+        copy = lib.duplicate_project(self.key, "Copy")
+        first, second = lib.tracks(copy)
+        self.assertEqual(second["group_id"], first["id"])
+        self.assertTrue(first["is_source"])
+        self.assertEqual((second["color"], second["instrument"]), ("#abcd12", "electric_bass"))
+        self.assertEqual(lib.master_gain(copy), -4)
+        path = lib.path(second["digest"])
+        self.assertFalse(path.samefile(self.path))
+        self.assertEqual(path.read_bytes(), self.path.read_bytes())
+        self.assertEqual(inventory(lib)["audio"], 2*self.size)
+        self.assertTrue(all(p["shared"] == 0 for p in inventory(lib)["projects"]))
+        lib.add(copy, [self.source])
+        self.assertTrue(all(r["digest"] == second["digest"] for r in lib.tracks(copy)))
+        lib.set_deleted(self.key, True)
+        plan, _ = trash_plan(lib, self.key)
+        self.assertEqual(purge_trash(lib, self.key, plan)["removed"], self.size)
+        self.assertFalse(self.path.exists())
+        root = lib.root
+        lib.close()
+        lib = Library(root)
+        self.addCleanup(lib.close)
+        self.assertEqual(path.read_bytes(), self.source.read_bytes())
+        entry = analysis.view(lib.db, copy)[second["id"]]
+        self.assertEqual(entry["overrides"]["bpm"], 118)
+        self.assertTrue(entry["reference"])
+        self.assertTrue(lib.tracks(copy)[0]["is_source"])
+        lib.set_deleted(copy, True)
+        plan, _ = trash_plan(lib, copy)
+        self.assertEqual(purge_trash(lib, copy, plan)["removed"], self.size)
+        self.assertFalse(path.exists())
+
+    def test_duplicate_rejects_conflicts_and_corrupt_audio(self):
+        with self.assertRaises(ValueError):
+            self.lib.duplicate_project(self.key, "FIRST")
+        self.path.write_bytes(self.source.read_bytes() + b"changed")
+        with self.assertRaises(ValueError):
+            self.lib.duplicate_project(self.key, "Copy")
+        self.assertEqual(len(self.lib.projects()), 1)
+        self.assertEqual(len(inventory(self.lib)["assets"]), 1)
+
+    def test_open_invalid_folder_keeps_library_intact(self):
+        from project_folders import open_folder
+        folder = self.source.parent / "Empty"
+        folder.mkdir()
+        with self.assertRaises(ValueError):
+            open_folder(self.lib, folder)
+        (folder / "StemLab.json").write_text("not a project")
+        with self.assertRaises(ValueError):
+            open_folder(self.lib, folder)
+        self.assertEqual(len(self.lib.projects()), 1)
+
+    def test_folder_roundtrip(self):
+        import analysis
+        from project_folders import open_folder, export_folder
+        import shutil
+        lib = self.lib
+        analysis.init(lib.db)
+        folder = self.source.parent / "Stems"
+        folder.mkdir()
+        for name in ("Drums.WAV", "Bass.wav"):
+            shutil.copyfile(self.source, folder / name)
+        (folder / "ignored.txt").write_text("notes")
+        key = open_folder(lib, folder)
+        rows = lib.tracks(key)
+        self.assertEqual([r["name"] for r in rows], ["Bass", "Drums"])
+        self.assertNotEqual(rows[0]["digest"], self.digest)
+        ids = [r["id"] for r in rows]
+        lib.reorder(key, ids, ids[1], ids[0])
+        with lib.db:
+            lib.write_master(key, -6)
+            config = '{"version":1,"tasks":["tempo"]}'
+            lib.db.execute("INSERT INTO analysis_cache VALUES (?,?,?)", (rows[0]["digest"], config, '{"bpm":120}'))
+            lib.db.execute("INSERT INTO track_analysis VALUES (?,?,?,?,?)", (ids[0], config, '{}', 1, "project"))
+        saved = export_folder(lib, key, folder)
+        self.assertNotEqual(saved, export_folder(lib, key, folder))
+        new = open_folder(lib, saved)
+        copied = lib.tracks(new)
+        self.assertEqual(lib.master_gain(new), -6)
+        self.assertEqual(copied[1]["group_id"], copied[0]["id"])
+        self.assertNotEqual(copied[0]["digest"], rows[0]["digest"])
+        self.assertTrue(analysis.view(lib.db, new)[copied[0]["id"]]["reference"])
+        next((saved / "Audio").iterdir()).write_bytes(self.source.read_bytes()+b"corrupt")
+        with self.assertRaises(ValueError):
+            open_folder(lib, saved)
+        self.assertEqual(len(lib.projects()), 3)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

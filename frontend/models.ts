@@ -1,11 +1,12 @@
 type Catalog = {
+  tools:{uv:boolean,powershell:boolean,script:boolean,environment:boolean,nvidia:boolean}
   models:{id:string,name:string,stems:string[],size:number,source:string,location:string,category:string,architecture:string,engine:string,description:string,tags:string[],defaults:string[],devices:string[],license:string,params:Record<string,number>,channels:number,rate:number}[]
   available:Catalog['models']
   separatorFolder:string
   devices:Record<string,string>
   warnings:string[]
   folder:string
-  shared:string|null
+  appFolder:string|null
   extra:string[]
   checks:{name:string,result:string}[]
   missing:string[]
@@ -32,6 +33,34 @@ function bindModels(){
   const browse=el('browseSearch') as HTMLInputElement
   const downloadMeter=el('downloadMeter') as HTMLProgressElement
   let downloading=false
+  const installRuntime=el('installRuntime') as HTMLButtonElement
+  const runtimeDevice=el('runtimeDevice') as HTMLSelectElement
+  let installing=false
+  el('browseSetup').onclick=el('welcomeSetup').onclick=()=>view('setupView')
+  el('setupInstalled').onclick=()=>view('libraryView')
+  el('setupBrowse').onclick=()=>view('availableView')
+  el('setupFolders').onclick=()=>view('foldersView')
+  installRuntime.onclick=async()=>{
+    if(updating||installing||loading||ready||separating)return
+    installing=updating=true
+    clearTimeout(timer)
+    el('runtimeOptions').hidden=el('setupLog').hidden=true
+    el('runtimeMeter').hidden=false
+    refresh.disabled=true
+    el('modelTabs').inert=el('setupView').querySelector('section')!.inert=true
+    text('runtimeStatus','Installing and checking the separator. You can close this panel and continue mixing.')
+    try{
+      text('runtimeStatus',await api.model_setup(runtimeDevice.value))
+    }catch(e){
+      text('runtimeStatus',String(e))
+      el('setupLog').hidden=!String(e).includes('separator-setup.log')
+    }finally{
+      installing=updating=false
+      el('modelTabs').inert=el('setupView').querySelector('section')!.inert=false
+      el('runtimeMeter').hidden=true
+      await change('refresh')
+    }
+  }
   function matchesQuery(m:Catalog['models'][number],query:string){
     const norm=(s:string)=>s.toLowerCase().replace(/[-_ ]/g,'')
     const label=norm([m.name,m.category,m.architecture,m.engine,m.description,...m.tags,...m.stems].join(' '))
@@ -49,6 +78,7 @@ function bindModels(){
       button.disabled=!!button.dataset.locked||loading||ready||updating
     }
     if(!list.children.length)list.textContent='No matching models.'
+    el('browseSetup').hidden=!!catalog.devices['torch-cpu']
     text('downloadPath',catalog.separatorFolder)
   }
   browse.oninput=available
@@ -161,11 +191,13 @@ function bindModels(){
     if(state.device)device.value=state.device
     category.disabled=filter.disabled=key.disabled=device.disabled=active
     prepare.disabled=active||!key.value||!device.value
+    installRuntime.disabled=active
+    text('installRuntime',active?'Unload the current model first':'Install separator')
     release.disabled=!active
     refresh.disabled=active
     add.disabled=active
     el('folders').querySelectorAll('button').forEach(b=>b.disabled=active)
-    text('folderHint',active?'Unload the model to edit folders.':'Only the selected folders are scanned, excluding subfolders.')
+    text('modelFolderHint',active?'Unload the model to edit folders.':'Only the selected folders are scanned, excluding subfolders.')
     if(state.error)el('setupPrompt').hidden=false
     text('release',loading?'Cancel':'Unload')
     text('loadStatus',state.error||state.status)
@@ -233,31 +265,58 @@ function bindModels(){
   function setup(){
     el('folders').replaceChildren()
     row('folders','Local models',catalog.folder)
-    if(catalog.shared)row('folders','INTERSECT',catalog.shared)
+    if(catalog.appFolder)row('folders','StemLab application models',catalog.appFolder)
     catalog.extra.forEach((path,i)=>{
       actionButton(row('folders','Additional folder',path),'Remove',()=>change('refresh',i))
     })
-    el('checks').replaceChildren()
-    for(const check of catalog.checks){
-      const line=row('checks',check.name,check.result)
-      line.classList.add(check.result==='Ready'?'ready':'missing')
-    }
-    row('checks','audio-separator',catalog.devices['torch-gpu']?'CPU and CUDA ready':catalog.devices['torch-cpu']?'CPU ready':'Environment missing or unavailable')
     const cpu=!!catalog.devices.cpu
-    const gpu=!!(catalog.devices.dml||catalog.devices.cuda||catalog.devices.shared)
+    const gpu=!!(catalog.devices.dml||catalog.devices.cuda)
+    const downloads=!!catalog.devices['torch-cpu']
+    const tools=catalog.tools
+    const usable=catalog.models.filter(m=>m.devices.length&&m.engine!=='wpe')
+    const canSplit=usable.some(m=>m.stems.length>1)
+    el('modelWelcome').hidden=canSplit
+    text('firstModelHint',canSplit?'Ready. Add a song, select its track and choose Process.':
+      'Choose a model to split a song into instruments. Mixing works without one.')
+    text('welcomeHint',downloads?'Choose a separation model in Browse or add a folder of compatible models.':
+      'Add a folder of compatible ONNX models or set up downloads. Built-in reverb reduction works offline.')
+    text('setupSummary',usable.length===1?'1 model ready to load':usable.length?usable.length+' models ready to load':'Add your first model')
+    text('setupNext',canSplit?'Choose a model in Installed, then load it on an available device.':
+      downloads?'Try HTDemucs in Browse for vocals, drums, bass and other instruments.':
+      'Already have ONNX files? Add their folder. To download models from Browse, set up the separator below.')
+    el('setupBrowse').hidden=!downloads
+    el('setupInstalled').hidden=!usable.length
+    el('checks').replaceChildren()
+    el('providerChecks').replaceChildren()
+    for(const check of catalog.checks)row('providerChecks',check.name,check.result)
+    const status=(name:string,info:string,ok:boolean)=>row('checks',name,info).classList.add(ok?'ready':'missing')
+    status('Built-in effects','Ready',true)
+    status('ONNX models',[cpu?'CPU':'',gpu?'GPU':''].filter(Boolean).join(' + ')||'Setup needed',cpu||gpu)
+    status('Browse downloads',catalog.devices['torch-gpu']?'CPU + CUDA':downloads?'CPU':tools.environment?'Check failed':'Optional setup',downloads)
+    el('separatorGuide').hidden=downloads
+    text('separatorTitle',tools.environment?'Repair separator setup':'Set up model downloads')
+    el('getUv').hidden=tools.uv
+    el('runtimeOptions').hidden=!tools.uv||!tools.powershell||!tools.script
+    runtimeDevice.value=tools.nvidia?'cuda':'cpu'
+    text('toolHint',!tools.script?'Setup-Separator.ps1 is missing. Restore it from the StemLab source folder.':
+      !tools.powershell?'Windows PowerShell is required to run setup.':
+      !tools.uv?'Install the uv package manager, then restart StemLab to detect it.':
+      tools.environment?'The existing environment failed its check. Run setup again or refresh after a manual repair.':
+      'Install audio-separator once to use the '+catalog.available.length+' models in Browse.')
     text('runtimeHelp',cpu&&gpu?'CPU and GPU are available. You only need one GPU provider.':
       !cpu?'CPU support is missing. Follow the installation steps below.':
       'CPU is available. For GPU acceleration, install DirectML or configure CUDA.')
-    ;(el('instructions') as HTMLDetailsElement).open=!cpu||!gpu
+    ;(el('instructions') as HTMLDetailsElement).open=!cpu&&!gpu
     text('availability',catalog.missing.length?
-      'Available to add — '+catalog.missing.join(', '):
-      'Both built-in models are installed. Select one in Installed to load it.')
+      'Missing ONNX files for '+catalog.missing.join(', '):
+      'Both supported ONNX files are installed.')
     const guide=el('installGuide') as HTMLDetailsElement
-    guide.open=!!catalog.missing.length
+    guide.open=false
   }
-  async function change(action:'refresh'|'load'|'unload'|'install',folder?:number|null,model?:string){
+  async function change(action:'refresh'|'load'|'unload'|'install',folder?:number|null,model?:string,probe=false){
     if(updating)return
     updating=true
+    installRuntime.disabled=true
     el('scanStatus').hidden=action!=='refresh'
     dialog.classList.toggle('scanning',action==='refresh')
     start.disabled=true
@@ -269,7 +328,7 @@ function bindModels(){
       if(action==='refresh'){
         const oldKey=key.value, oldDevice=device.value
         if(folder!==undefined)await api.model_folder(folder)
-        catalog=await api.model_catalog()
+        catalog=await api.model_catalog(probe)
         filter.value=''
         category.replaceChildren(new Option('All categories',''),...Array.from(new Set(catalog.models.map(m=>m.category))).sort().map(c=>new Option(c,c)))
         deviceModel=''
@@ -308,6 +367,7 @@ function bindModels(){
   key.onchange=details
   selectSource=i=>{
     if(separating)return error('Finish or cancel processing first.')
+    if(installing){view('setupView');dialog.showModal();return}
     if(busy||updating)return
     source=i
     text('processHeading',i<0?'Audio models':'Process track')
@@ -325,6 +385,10 @@ function bindModels(){
     change('refresh')
   }
   el('models').onclick=()=>selectSource(-1)
+  el('firstModels').onclick=()=>{
+    selectSource(-1)
+    if(dialog.open)view('setupView')
+  }
   cancel.onclick=()=>{cancelling=true;cancel.disabled=true;text('jobInfo','Cancelling...')}
   start.onclick=async()=>{
     if(updating||separating||busy||source<0||!ready)return
@@ -363,7 +427,7 @@ function bindModels(){
           tracks[index]={...tracks[index],source:true}
           tracks.splice(index+1,0,...result.tracks)
           selectedId=result.tracks[0].id
-          load({...session,tracks,
+          load({...session,tracks,projects:result.projects,
             settings:result.settings},structuredClone(result.settings))
           main.scrollTop=scroll
           el("rows").children[index+1].scrollIntoView({block:"nearest"})
@@ -396,5 +460,5 @@ function bindModels(){
   el('hideModels').onclick=()=>dialog.close()
   prepare.onclick=()=>change('load')
   release.onclick=()=>change('unload')
-  refresh.onclick=()=>change('refresh')
+  refresh.onclick=()=>change('refresh',undefined,undefined,true)
 }

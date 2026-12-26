@@ -5,7 +5,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 
 const code=stripTypeScriptTypes(readFileSync(new URL('../analysis.ts',import.meta.url),'utf8'))
-const {measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks,availableViews}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks,availableViews})')
+const {measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks,hasSheet,resolveView}=runInNewContext(code+'\n;({measureBeats,beatIndex,trackMusic,notesByBeat,attackEnds,playingAttacks,hasSheet,resolveView})')
 
 test('notes stay ordered within beats, including sustains, rests and exact boundaries',()=>{
   const notes=[[0,.2,'E4'],[.25,1,'G4'],[1,1.25,'G4'],[2,3,'A4']]
@@ -110,10 +110,16 @@ test('very short notes stay before the boundary and chords light together',()=>{
   assert.equal(playingAttacks(events,.91).length,0)
 })
 
-test('workspace availability follows the active track and never borrows another part',()=>{
-  assert.equal(availableViews([],[]).sheet,false)
-  assert.equal(availableViews([[0,2,'Em']],[]).sheet,true)
-  assert.equal(availableViews([[0,2,'Em']],[]).tab,false)
-  assert.equal(availableViews([],[[0,1,'C2','drums']]).tab,false)
-  assert.equal(availableViews([],[[0,1,'E3']]).tab,true)
+test('sheets support chords, drums and pitched notes',()=>{
+  assert.equal(hasSheet([],[]),false)
+  assert.equal(hasSheet([[0,2,'Em']],[]),true)
+  assert.equal(hasSheet([],[[0,1,'C2','drums']]),true)
+  assert.equal(hasSheet([],[[0,1,'E3']]),true)
+})
+
+test('only a sheet without events falls back to overview on track change',()=>{
+  assert.equal(resolveView('sheet',true),'sheet')
+  assert.equal(resolveView('sheet',false),'overview')
+  assert.equal(resolveView('overview',true),'overview')
+  assert.equal(resolveView('mixer',false),'mixer')
 })

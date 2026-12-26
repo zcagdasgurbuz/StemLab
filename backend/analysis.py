@@ -50,6 +50,10 @@ def view(db, key):
         FROM tracks t JOIN track_analysis a ON t.id=a.track_id
         JOIN analysis_cache c ON c.digest=t.digest AND c.config=a.config
         WHERE t.project_id=? AND t.removed_at IS NULL ORDER BY t.rowid""", (key,))
+    return summarize(rows)
+
+
+def summarize(rows):
     data = {}
     candidates = []
     for tid, config, overrides, reference, result, mode, imported in rows:
@@ -99,32 +103,14 @@ def run(bridge, key, track, tasks, overrides, reference, neural=False, force=Fal
     lib = bridge._library
 
     def save(output):
-        # The mixer may have switched projects while inference was running.
-        if not lib.db.execute("""SELECT 1 FROM tracks t JOIN projects p ON p.id=t.project_id
-                WHERE t.id=? AND t.project_id=? AND t.digest=? AND t.removed_at IS NULL
-                AND p.archived_at IS NULL""", (track, key, digest)).fetchone():
-            raise ValueError("Analysis source removed. Results were not saved.")
-        with lib.db:
-            if output is not None:
-                # Only replace the shared estimate after successful inference.
-                lib.db.execute("""INSERT INTO analysis_cache VALUES (?,?,?)
-                    ON CONFLICT(digest,config) DO UPDATE SET result=excluded.result""",
-                    (digest, config, output))
-            if reference:
-                lib.db.execute("""UPDATE track_analysis SET reference=0, timing_mode='inherit' WHERE reference=1 AND track_id IN
-                    (SELECT id FROM tracks WHERE project_id=?)""", (key,))
-            mode = "project" if reference else "independent" if independent else "inherit"
-            lib.db.execute("""INSERT OR REPLACE INTO track_analysis
-                (track_id,config,overrides,reference,timing_mode) VALUES (?,?,?,?,?)""",
-                (track, config, json.dumps(overrides), int(bool(reference)), mode))
-        return dict(data=view(lib.db, key), cached=output is None)
+        lib.save_analysis(key, track, digest, config, overrides, reference, independent, output)
+        return dict(data=summarize(lib.analysis_rows(key)), cached=output is None)
 
     with bridge._commands:
         if bridge._analysis_worker or key != bridge._key or track not in bridge._ids:
             raise ValueError("Analysis in progress or selection changed.")
-        digest = lib.db.execute("SELECT digest FROM tracks WHERE id=?", (track,)).fetchone()[0]
-        cached = not force and lib.db.execute(
-            "SELECT 1 FROM analysis_cache WHERE digest=? AND config=?", (digest, config)).fetchone()
+        digest = next(r["digest"] for r in lib.tracks(key) if r["id"] == track)
+        cached = not force and lib.cache_file(key, digest, config).is_file()
         if cached:
             return save(None)
         if instrument and (problem := transcription.problem(variant)):

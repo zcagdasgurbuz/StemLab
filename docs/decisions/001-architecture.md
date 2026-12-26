@@ -21,4 +21,4 @@ Mutable tracks reference assets. Record the inputs, model version, settings and 
 
 Open a local set of stems in a Windows window. Play, seek, mute, solo, and adjust gain and pan without restarting the transport. Check alignment after repeated seeks and compare playback with the source.
 
-Test 6, 20 and 53 tracks, first idle and then during separation. Record device, sample rate, buffer size, underruns, CPU, memory and control latency. Close INTERSECT for the baseline and record idle VRAM. Investigate repeatable glitches before deciding whether Rust would help.
+Test 6, 20 and 53 tracks, first idle and then during separation. Record device, sample rate, buffer size, underruns, CPU, memory and control latency. Close other GPU workloads for the baseline and record idle VRAM. Investigate repeatable glitches before deciding whether Rust would help.

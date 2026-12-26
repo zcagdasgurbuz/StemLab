@@ -34,6 +34,12 @@ class Track:
         return cls(name or Path(path).stem, data, peaks.round(4).tolist())
 
 
+def master_level(db):
+    if type(db) not in (float, int) or not -60 <= db <= 6:
+        raise ValueError("Invalid master gain")
+    return 10 ** (db / 20) if db > -60 else 0.
+
+
 def routing(tracks, settings):
     if len(settings) != len(tracks):
         raise ValueError("Track count changed")
@@ -86,10 +92,14 @@ class Mixer:
         self.lock = Lock()
         # Only the output thread updates the previous block's routing and cursor.
         self.count_in = None
+        self.master_db = 0.
+        self._level = 1.
+        self._previous_level = None
         self.previous = None
         self.expected = 0
         self.fade = np.linspace(0, 1, fade_frames, dtype="float32")[:, None]
         self.inverse = 1 - self.fade
+        self._ramp = np.empty_like(self.fade)
         self.tail = np.empty((fade_frames, 2), dtype="float32")
         self.tracks = []
         self.routes = []
@@ -99,9 +109,11 @@ class Mixer:
         self.peak = 0.
         self.scratch = np.empty((4096, 2), dtype="float32")
 
-    def load(self, tracks, settings, preserve=False):
+    def load(self, tracks, settings, preserve=False, master_db=0.):
+        level = master_level(master_db)
         routes = routing(tracks, settings)
         with self.lock:
+            self.master_db, self._level = master_db, level
             self.tracks, self.routes = tracks, routes
             self.settings = [dict(s) for s in settings]
             self.length = max((len(t.samples) for t in tracks), default=0)
@@ -133,15 +145,18 @@ class Mixer:
             self.tracks = [self.tracks[i] for i in indices]
             self.settings = [self.settings[i] for i in indices]
 
-    def mix(self, settings):
-        if settings == self.settings:
-            return
+    def mix(self, settings, master_db=None):
+        if master_db is None:
+            master_db = self.master_db
+        level = master_level(master_db)
         tracks = self.tracks
-        routes = routing(tracks, settings)
+        routes = routing(tracks, settings) if settings != self.settings else None
         with self.lock:
             if tracks is self.tracks:
-                self.routes = routes
-                self.settings = [dict(s) for s in settings]
+                self.master_db, self._level = master_db, level
+                if routes is not None:
+                    self.routes = routes
+                    self.settings = [dict(s) for s in settings]
 
     def transport(self, playing=None, frame=None, count_in=None):
         lead = CountIn.prepare(**count_in) if playing and count_in else None
@@ -176,7 +191,30 @@ class Mixer:
     def render(self, out, frames, timing=None, status=None):
         if status and status.output_underflow:
             self.underruns += 1
+        level = self._render_mix(out, frames)
+        if level is None:
+            self._previous_level = None
+            return
+        # Ramp just the summed output. Changing master gain never re-mixes tracks.
+        previous = self._previous_level
+        self._previous_level = level
+        n = 0
+        if previous is not None and previous != level and len(self.fade):
+            n = min(frames, len(self.fade))
+            ramp = self._ramp[:n]
+            np.multiply(self.fade[:n], level - previous, out=ramp)
+            if n < len(self.fade):
+                ramp *= (len(self.fade)-1) / max(1, n-1)
+            ramp += previous
+            out[:n] *= ramp
+        if level != 1.:
+            out[n:] *= level
+        self.peak = max(self.peak, float(out.max()), -float(out.min()))
+        np.clip(out, -1, 1, out=out)
+
+    def _render_mix(self, out, frames):
         with self.lock:
+            level = self._level
             lead = self.count_in
             if lead is not None:
                 n = min(frames, len(lead.samples) - lead.cursor)
@@ -186,7 +224,7 @@ class Mixer:
                     self.count_in = None
                 self.previous = None
                 if n == frames:
-                    return
+                    return level
                 # The first music sample can fall in the middle of a device block.
                 out = out[n:]
                 frames -= n
@@ -199,7 +237,7 @@ class Mixer:
         old = self.previous
         if routes is None and old is None:
             out.fill(0)
-            return
+            return level if lead is not None else None
         self._sum(out, start, routes or ())
         # Continue the old audio at its own cursor while the new mix fades in.
         # Complementary weights preserve unchanged signals at unity gain.
@@ -219,5 +257,4 @@ class Mixer:
                 out[:n] += tail
         self.previous = routes
         self.expected = start + frames
-        self.peak = max(self.peak, float(out.max()), -float(out.min()))
-        np.clip(out, -1, 1, out=out)
+        return level

@@ -7,7 +7,6 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model_registry import runtime_path
 from model_worker import load
 
 # ONNX opset 11 test graph: add the 2x2 input to itself and insert a stem axis.
@@ -36,15 +35,11 @@ def probe():
         item = dict(id="runtime-check", record=record, path=path, stems=["test"])
         sample = np.array([[1,2],[3,4]], dtype="float32")
         for device, provider in [("cpu","CPUExecutionProvider"), ("dml","DmlExecutionProvider"),
-                                 ("cuda","CUDAExecutionProvider"), ("shared",None)]:
+                                 ("cuda","CUDAExecutionProvider")]:
             if provider and provider not in providers:
                 checks[device] = reason
                 continue
-            if device == "shared" and checks.get("dml") == "Ready":
-                continue
             try:
-                if device == "shared":
-                    runtime_path()
                 result = load(item, device)(sample)
                 if not np.array_equal(result[0], sample.T * 2):
                     raise RuntimeError("Unexpected runtime output")

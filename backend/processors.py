@@ -20,7 +20,7 @@ def describe(record, stems):
     category = info.get("category", "Separation")
     tags = info.get("tags", [])
     architecture = "MDX spectrogram" if rt["kind"] == "mdx" else "Waveform ONNX"
-    devices = info.get("devices", ["cpu", "dml", "cuda", "shared"])
+    devices = info.get("devices", ["cpu", "dml", "cuda"])
     parameters = info.get("parameters", [])
     defaults = info.get("defaults", stems if len(stems) <= 6 else [])
     if not isinstance(category, str) or not category.strip():
@@ -28,7 +28,9 @@ def describe(record, stems):
     for values in (tags, parameters, defaults, devices):
         if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
             raise ValueError("Expected lists of processing options")
-    if not devices or not set(devices) <= {"cpu", "dml", "cuda", "shared"}:
+    # Old manifests sometimes list the retired external runtime alongside native providers.
+    devices = [device for device in devices if device != "shared"]
+    if not devices or not set(devices) <= {"cpu", "dml", "cuda"}:
         raise ValueError("Unsupported ONNX device")
     if not set(defaults) <= set(stems):
         raise ValueError("Unknown default output")

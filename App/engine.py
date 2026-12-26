@@ -4,16 +4,16 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from model_registry import discover, runtime_path, INTERSECT
-from onnx_engine import engine as create_engine
+from model_registry import APP_MODELS, discover
+from model_worker import load
 
 def models():
-    folder = INTERSECT / "models"
-    found, _ = discover(folder / "local")
-    return {k: item["record"] for k, item in found.items() if item["source"] == "INTERSECT"}
+    found, _ = discover(APP_MODELS)
+    return {key: item["record"] for key, item in found.items()}
 
 def engine(m, gpu):
-    return create_engine(m, gpu, runtime_path(), INTERSECT / "models" / m["artifacts"]["release_asset_name"])
+    item = discover(APP_MODELS)[0][m["model_id"]]
+    return load(item, "dml" if gpu else "cpu")
 
 def main(job):
     m=models()[job['model']];rt=m['runtime'];sr=rt['sample_rate_hz']

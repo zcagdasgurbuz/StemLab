@@ -75,6 +75,7 @@ function bindActions(){
     el('levelField').hidden=action!=='merge'&&(!exporting||mixdown)
     el('scopeField').hidden=!exporting||mixdown
     el('actionList').hidden=exporting
+    el('chooseSections').hidden=action!=='merge'
     el('exportPreview').hidden=!exporting
     text('actionList',labels)
     apply.disabled=false
@@ -105,7 +106,7 @@ function bindActions(){
       duplicate:'The copy starts muted and shares the original audio.',
       remove:'Only the listed tracks will be removed. Unselected children stay in the project.',
       merge:'Includes all selected tracks, even muted ones. The merged track starts muted. Originals stay unchanged.',
-      export:(mixdown?'Uses the current gain, pan, mute and solo settings.':description[scope.value])+
+      export:(mixdown?'Uses master gain and the current track gain, pan, mute and solo settings.':description[scope.value])+
         ' Stereo, 44.1 kHz. Existing files are kept.'
     }
     text('actionHint',hint[action])
@@ -169,6 +170,92 @@ function bindActions(){
       fields()
       dialog.inert=false
       busy=false
+      if(closing)requestClose()
+    }
+  }
+}
+
+function bindPitchShift(){
+  const dialog=el('pitchDialog') as HTMLDialogElement
+  const inPlace=el('pitchInPlace') as HTMLInputElement
+  const steps=el('pitchSteps') as HTMLInputElement
+  const down=el('pitchDown') as HTMLButtonElement,up=el('pitchUp') as HTMLButtonElement
+  const apply=el('pitchApply') as HTMLButtonElement,cancel=el('pitchCancel') as HTMLButtonElement
+  let ids:string[]=[],running=false,stopping=false
+  function update(){
+    const n=steps.valueAsNumber
+    text('pitchValue',(n>0?'+':'')+n)
+    steps.disabled=inPlace.disabled=running
+    text('pitchApply',inPlace.checked?'Apply in place':ids.length===1?'Create child':'Create '+ids.length+' children')
+    text('pitchHint',inPlace.checked?
+      'Replace the selected audio in the mixer. Names, groups and mix settings stay the same. Reanalyze for updated notes.':
+      'Each selected track gets a child at the same tempo and length. The child inherits the mix settings and the original is muted.')
+    down.disabled=running||n<=-12
+    up.disabled=running||n>=12
+    apply.disabled=running||!n
+    el('pitchProgress').hidden=!running
+  }
+  inPlace.onchange=update
+  steps.oninput=update
+  down.onclick=()=>{steps.stepDown();update()}
+  up.onclick=()=>{steps.stepUp();update()}
+  el('menuPitch').onclick=()=>{
+    const tracks=session.tracks.filter(t=>selection.has(t.id))
+    ids=tracks.map(t=>t.id)
+    text('pitchNames',tracks.map(t=>t.name).join(' / '))
+    inPlace.checked=false
+    text('pitchStatus','')
+    steps.value='1'
+    update()
+    dialog.showModal()
+    steps.focus()
+  }
+  cancel.onclick=async()=>{
+    if(!running){dialog.close();return}
+    stopping=cancel.disabled=true
+    text('pitchStatus','Cancelling...')
+    try{await api.pitch_cancel()}catch(e){stopping=cancel.disabled=false;text('pitchStatus',String(e))}
+  }
+  dialog.oncancel=e=>{if(running){e.preventDefault();cancel.click()}}
+  apply.onclick=async()=>{
+    if(busy||running||!steps.valueAsNumber)return
+    busy=running=cancel.disabled=true
+    update()
+    text('pitchStatus','Preparing audio...')
+    let timer=0
+    try{
+      await queue
+      await flush()
+      const job=api.pitch_shift(session.project,ids,steps.valueAsNumber,inPlace.checked)
+      timer=window.setInterval(async()=>{
+        const status=await api.pitch_status().catch(()=>'')
+        if(timer&&status&&!stopping){
+          text('pitchStatus',status)
+          cancel.disabled=status.startsWith('Saving')
+        }
+      },250)
+      const result=await job
+      if(result){
+        selectedId=result.outputs[0]
+        load(result.session,structuredClone(result.session.settings))
+        for(const id of result.outputs.slice(1)){
+          const index=session.tracks.findIndex(t=>t.id===id)
+          revealTrack(index)
+          selection.add(id)
+          el('rows').children[index].classList.add('selected')
+        }
+        foldRows()
+        updateSelection()
+        el('rows').children[selectedIndex()].scrollIntoView({block:'nearest'})
+        text('message','Pitch shift complete')
+      }else text('message','Pitch shift cancelled')
+      dialog.close()
+    }catch(e){text('pitchStatus',String(e))}
+    finally{
+      clearInterval(timer)
+      timer=0
+      busy=running=stopping=cancel.disabled=false
+      update()
       if(closing)requestClose()
     }
   }

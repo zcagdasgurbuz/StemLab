@@ -15,6 +15,10 @@ def edit_tracks(lib, key, ids, action, name="", color=None, audio=None, levels=T
         raise ValueError("Choose a name between 1 and 100 characters.")
     if action in ("edit", "duplicate") and len(ids) != 1:
         raise ValueError("Choose one track.")
+    if hasattr(lib, "edit"):
+        return lib.edit(key, ids, action, name, color, audio, levels)
+    if action == "merge" and len(ids) >= 2:
+        asset = lib._publish(audio, key)
     db = lib.db
     with db:
         lib.touch(key)
@@ -44,7 +48,6 @@ def edit_tracks(lib, key, ids, action, name="", color=None, audio=None, levels=T
             return remaining[min(list(rows).index(ids[0]), len(remaining)-1)] if remaining else None
 
         if action == "merge" and len(ids) >= 2:
-            asset = lib._publish(audio)
             db.execute("INSERT INTO assets VALUES (?,?,?,?,?,?) ON CONFLICT(digest) DO NOTHING", asset)
             digest, gain, pan = asset[0], 0, 0
         elif action == "duplicate":

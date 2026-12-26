@@ -41,6 +41,15 @@ class Library:
                 self.db.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf8"))
             elif version != 1:
                 raise RuntimeError("This library needs a newer version of StemLab.")
+            self.db.execute("CREATE TABLE IF NOT EXISTS hidden_recents(id TEXT PRIMARY KEY)")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS independent_projects(
+                project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE)""")
+            # Keep verification data until the physical object is removed, even after a purge.
+            self.db.execute("""CREATE TABLE IF NOT EXISTS object_checksums(
+                digest TEXT PRIMARY KEY, checksum TEXT NOT NULL)""")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS project_master(
+                project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+                gain_db REAL NOT NULL CHECK(gain_db BETWEEN -60 AND 6))""")
             # A missing override follows the recorded split. NULL explicitly means top level.
             self.db.execute("""CREATE TABLE IF NOT EXISTS track_groups(
                 track_id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL, group_id TEXT,
@@ -67,7 +76,11 @@ class Library:
             raise ValueError("Invalid audio identifier")
         return self.root / "objects" / digest[:2] / digest
 
-    def _publish(self, source):
+    def checksum(self, digest):
+        row = self.db.execute("SELECT checksum FROM object_checksums WHERE digest=?", (digest,)).fetchone()
+        return row[0] if row else digest
+
+    def _publish(self, source, key=None, *, independent=False, expected=None):
         tmp = self.staging / uid()
         sha = hashlib.sha256()
         try:
@@ -80,12 +93,22 @@ class Library:
             info = sf.info(tmp)
             if info.channels not in (1, 2) or info.frames <= 0:
                 raise ValueError("Choose nonempty mono or stereo audio.")
-            digest = sha.hexdigest()
+            checksum = digest = sha.hexdigest()
+            if expected is not None and checksum != expected:
+                raise ValueError("Stored audio failed verification. Nothing was duplicated.")
+            if independent or (key and self.db.execute(
+                    "SELECT 1 FROM independent_projects WHERE project_id=?", (key,)).fetchone()):
+                digest = hashlib.sha256(f"{key}:{checksum}".encode()).hexdigest()
+                # Register before publishing so interrupted copies remain verifiable for cleanup.
+                if self.db.in_transaction:
+                    raise RuntimeError("Publish audio before editing project metadata.")
+                with self.db:
+                    self.db.execute("INSERT OR IGNORE INTO object_checksums VALUES (?,?)", (digest, checksum))
             obj = self.path(digest)
             obj.parent.mkdir(exist_ok=True, parents=True)
             if obj.exists():
                 with obj.open("rb") as f:
-                    if hashlib.file_digest(f, "sha256").hexdigest() != digest:
+                    if hashlib.file_digest(f, "sha256").hexdigest() != checksum:
                         raise ValueError("Stored audio failed verification. Import stopped.")
             elif os.name == "nt":
                 # Windows rename fails if the destination already exists.
@@ -99,6 +122,13 @@ class Library:
     def projects(self):
         return [dict(r) for r in self.db.execute(
             "SELECT id,name FROM projects WHERE archived_at IS NULL ORDER BY updated_at DESC")]
+
+    def set_recent(self, key, visible):
+        with self.db:
+            if visible:
+                self.db.execute("DELETE FROM hidden_recents WHERE id=?", (key,))
+            else:
+                self.db.execute("INSERT OR IGNORE INTO hidden_recents VALUES (?)", (key,))
 
     def trash(self):
         return [dict(r) for r in self.db.execute(
@@ -123,6 +153,19 @@ class Library:
         except sqlite3.IntegrityError as exc:
             raise ValueError("That project name is already in use. Check Open project and Trash.") from exc
         return key
+
+    def duplicate_project(self, source, name):
+        db = self.db
+        name = name.strip()
+        if not 1 <= len(name) <= 100:
+            raise ValueError("Choose a project name between 1 and 100 characters.")
+        if db.execute("SELECT 1 FROM projects WHERE name=?", (name,)).fetchone():
+            raise ValueError("Name already in use. Choose another name or check Trash.")
+        if not db.execute("SELECT 1 FROM projects WHERE id=? AND archived_at IS NULL", (source,)).fetchone():
+            raise ValueError("Project unavailable.")
+        from project_folders import snapshot, import_snapshot
+        data, paths = snapshot(self, source)
+        return import_snapshot(self, data, paths, name)
 
     def touch(self, key):
         if not self.db.execute("UPDATE projects SET updated_at=? WHERE id=? AND archived_at IS NULL",
@@ -189,11 +232,23 @@ class Library:
             if [r["id"] for r in self.tracks(key)] != ids:
                 raise ValueError("Keep each group together.")
 
-    def save(self, key, ids, settings):
+    def master_gain(self, key):
+        row = self.db.execute("SELECT gain_db FROM project_master WHERE project_id=?", (key,)).fetchone()
+        return row[0] if row else 0.
+
+    def write_master(self, key, db):
+        # Called inside the same transaction as track state on save and undo.
+        if type(db) not in (float, int) or not -60 <= db <= 6:
+            raise ValueError("Invalid master gain")
+        self.db.execute("INSERT OR REPLACE INTO project_master VALUES (?,?)", (key, db))
+
+    def save(self, key, ids, settings, master_db=None):
         if ids != [r["id"] for r in self.tracks(key)] or len(ids) != len(settings):
             raise ValueError("Track list changed. Reopen the project.")
         with self.db:
             self.touch(key)
+            if master_db is not None:
+                self.write_master(key, master_db)
             self.db.executemany(
                 "UPDATE tracks SET gain_db=?,pan=?,mute=?,solo=? WHERE project_id=? AND id=?",
                 [(s["gain"], s["pan"], s["mute"], s["solo"], key, tid)
@@ -236,16 +291,33 @@ class Library:
         self._import(key, rows, metadata=metadata)
         return [t["id"] for _,t in rows]
 
+    def save_pitch(self, key, files, semitones):
+        parents = {r["id"]: r for r in self.tracks(key)}
+        rows = []
+        for parent, path in files.items():
+            source = parents[parent]
+            suffix = f" ({semitones:+d} st)"
+            rows.append((path, dict(id=uid(), parent=parent, via="Signalsmith Stretch",
+                name=source["name"][:100-len(suffix)]+suffix, gain=source["gain_db"],
+                pan=source["pan"], mute=source["mute"], solo=source["solo"],
+                instrument=source["instrument"], role="shifted")))
+        self._import(key, rows, metadata=dict(kind="pitch_shift", semitones=semitones))
+        return [t["id"] for _, t in rows]
+
     def _import(self, key, rows, new_name=None, metadata=None):
-        staged = [(self._publish(path), t) for path, t in rows]
+        staged = [(self._publish(path, key), t) for path, t in rows]
         with self.db:
             if new_name:
                 self.db.execute("INSERT INTO projects VALUES (?,?,?,NULL)", (key, new_name, time_ns()))
             self.touch(key)
             if metadata:
-                order = [r["id"] for r in self.tracks(key)]
-                insert = order.index(rows[0][1]["parent"]) + 1
-                order[insert:insert] = [t["id"] for _, t in rows]
+                children = {}
+                for _, t in rows:
+                    children.setdefault(t["parent"], []).append(t["id"])
+                order = []
+                for current in self.tracks(key):
+                    order.append(current["id"])
+                    order.extend(children.get(current["id"], []))
             pos = self.db.execute("SELECT coalesce(max(position),-1)+1 FROM tracks WHERE project_id=? AND removed_at IS NULL",
                                   (key,)).fetchone()[0]
             groups = {}
@@ -255,6 +327,8 @@ class Library:
                                 (t["id"], key, asset[0], t["name"], pos, t.get("gain", 0),
                                  t.get("pan", 0), t.get("mute", False), t.get("solo", False)))
                 pos += 1
+                if t.get("instrument"):
+                    self.db.execute("INSERT INTO track_instruments VALUES (?,?)", (t["id"], t["instrument"]))
                 parent = t.get("parent")
                 groups.setdefault((parent, t.get("via") if parent else None), []).append(t)
             if metadata:
@@ -264,7 +338,7 @@ class Library:
                 if metadata:
                     self.db.execute("UPDATE tracks SET mute=1,solo=0 WHERE project_id=? AND id=?",
                                     (key, parent))
-                kind = "separate" if metadata else ("external_split" if parent else "import")
+                kind = metadata.get("kind", "separate") if metadata else ("external_split" if parent else "import")
                 self.db.execute("""INSERT INTO operations
                     (id,project_id,kind,model,model_version,settings,created_at) VALUES (?,?,?,?,?,?,?)""",
                     (op, key, kind, model, (metadata or {}).get("sha256"), json.dumps(metadata or {}), time_ns()))
@@ -274,3 +348,45 @@ class Library:
                 for i, t in enumerate(outputs):
                     self.db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'out',?,?)",
                                     (key, op, t["id"], i, t.get("role", t["name"])))
+
+
+def commit_edit(lib, key, rows, assets, inputs, kind, settings, input_roles, output_roles,
+                merged=None, name=None):
+    # New IDs keep cached waveforms and analysis attached to the correct audio.
+    db, op = lib.db, uid()
+    replacements = {tid: uid() for tid in assets}
+    with db:
+        lib.touch(key)
+        db.execute("INSERT INTO operations(id,project_id,kind,settings,created_at) VALUES (?,?,?,?,?)",
+                   (op, key, kind, json.dumps(settings), time_ns()))
+        for i, tid in enumerate(inputs):
+            role = input_roles[i]
+            db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'in',?,?)", (key, op, tid, i, role))
+        for i, (old, new) in enumerate(replacements.items()):
+            db.execute("INSERT OR IGNORE INTO assets VALUES (?,?,?,?,?,?)", assets[old])
+            db.execute("UPDATE tracks SET removed_at=?,position=1000000000+rowid WHERE id=?", (time_ns(), old))
+            db.execute("""INSERT INTO tracks SELECT ?,project_id,?,name,?,gain_db,pan,mute,solo,NULL
+                          FROM tracks WHERE id=?""", (new, assets[old][0], rows[old]["position"], old))
+            for table, column in (("track_colors", "color"), ("track_instruments", "instrument")):
+                db.execute(f"INSERT INTO {table} SELECT ?,{column} FROM {table} WHERE track_id=?", (new, old))
+            role = output_roles[i]
+            db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'out',?,?)", (key, op, new, i, role))
+        for tid, row in rows.items():
+            group = row["group_id"]
+            if tid in replacements or group in replacements:
+                db.execute("INSERT OR REPLACE INTO track_groups VALUES (?,?,?)",
+                           (replacements.get(tid, tid), key, replacements.get(group, group)))
+        if merged:
+            tid = uid()
+            group = rows[inputs[0]]["group_id"]
+            if any(rows[k]["group_id"] != group for k in inputs):
+                group = None
+            pos = max(r["position"] for r in rows.values()) + 1
+            db.execute("INSERT OR IGNORE INTO assets VALUES (?,?,?,?,?,?)", merged)
+            db.execute("INSERT INTO tracks VALUES (?,?,?,?,?,0,0,?,0,NULL)",
+                       (tid, key, merged[0], name, pos, int(settings["mode"] == "copy")))
+            db.execute("INSERT INTO track_groups VALUES (?,?,?)", (tid, key, group))
+            db.execute("INSERT INTO operation_tracks VALUES (?,?,?,'out',?,'result')",
+                       (key, op, tid, len(replacements)))
+            return tid
+    return replacements

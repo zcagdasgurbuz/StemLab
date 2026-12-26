@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model_registry import discover, runtime_path
+from model_registry import discover
 from processors import BUILTIN, WPE_ID, options, shapes, adapt, wpe
 
 
@@ -14,10 +14,6 @@ def load(item, device):
     count = len(item["stems"])
     if item["id"] == WPE_ID:
         return None
-    if device == "shared":
-        from onnx_engine import engine
-        return engine(item["record"], True, runtime_path(), item["path"])
-
     import onnxruntime as ort
     provider = {"cpu": "CPUExecutionProvider", "dml": "DmlExecutionProvider",
                 "cuda": "CUDAExecutionProvider"}[device]
@@ -53,7 +49,7 @@ def load(item, device):
 if __name__ == "__main__":
     try:
         folder, key, device = sys.argv[1:]
-        item = BUILTIN if key == WPE_ID else discover(Path(folder), shared=Path(folder))[0][key]
+        item = BUILTIN if key == WPE_ID else discover(Path(folder))[0][key]
         if key == WPE_ID:
             import os
             os.environ["OPENBLAS_NUM_THREADS"] = "1"

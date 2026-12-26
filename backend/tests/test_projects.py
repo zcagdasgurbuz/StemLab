@@ -1,0 +1,93 @@
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import migration
+import projects
+import storage
+
+
+class FolderTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.lib = projects.Library(self.root)
+        self.addCleanup(self.lib.close)
+        self.audio = self.root / "input.wav"
+        with wave.open(str(self.audio), "wb") as stream:
+            stream.setparams((1, 2, 44100, 0, "NONE", ""))
+            stream.writeframes(bytes(1024))
+
+    def test_move_reopen_and_duplicate(self):
+        lib = self.lib
+        key = lib.make("First", files=[self.audio])
+        moved = lib.folder(key).rename(self.root / "Moved.stemlab")
+        key = lib.open_folder(moved)
+        self.assertEqual(len(lib.projects()), 1)
+        self.assertEqual(lib.folder(key), moved)
+        lib.activate(key)
+        with lib.access(key, True) as doc:
+            doc["master"] = -4
+        copy = lib.duplicate_project(key, "Second")
+        digest = lib.tracks(key)[0]["digest"]
+        self.assertFalse(lib.path(digest, copy).samefile(lib.path(digest, key)))
+        lib.activate(copy)
+        self.assertEqual(lib.master_gain(copy), -4)
+        with lib.access(copy, True) as doc:
+            doc["master"] = -1
+        lib.activate(key)
+        self.assertEqual(lib.master_gain(key), -4)
+
+    def test_restore_previous_after_damage(self):
+        lib = self.lib
+        key = lib.make("First", files=[self.audio])
+        with lib.access(key, True) as doc:
+            doc["master"] = -6
+        (lib.folder(key) / "project.json").write_bytes(b"{")
+        lib.activate(key)
+        self.assertEqual(lib.master_gain(key), 0)
+        self.assertEqual(len(lib.tracks(key)), 1)
+
+    def test_lock_and_conflicting_save(self):
+        key = self.lib.create("First")
+        self.lib.activate(key)
+        other = projects.Library(self.root / "other")
+        self.addCleanup(other.close)
+        folder = self.lib.folder(key)
+        with self.assertRaises(RuntimeError):
+            other.open_folder(folder)
+        path = folder / "project.json"
+        changed = path.read_bytes() + b" "
+        path.write_bytes(changed)
+        with self.assertRaisesRegex(ValueError, "changed on disk"):
+            with self.lib.access(key, True) as doc:
+                doc["master"] = -2
+        self.assertEqual(path.read_bytes(), changed)
+
+    def test_migration_preserves_source_and_resumes(self):
+        source = self.root / "legacy"
+        old = storage.Library(source)
+        try:
+            key = old.create("Legacy")
+            old.add(key, [self.audio])
+            old.set_recent(key, False)
+            old.set_deleted(old.create("Archived"), True)
+        finally:
+            old.close()
+        db = source / "stemlab.db"
+        before = db.read_bytes()
+        migration.migrate(self.lib, source)
+        self.assertFalse(self.lib.warnings)
+        (self.root / "migration-v2.json").unlink()
+        migration.migrate(self.lib, source)
+        self.assertEqual(db.read_bytes(), before)
+        self.assertEqual(len(self.lib.trash()), 1)
+        item, = self.lib.projects()
+        self.assertTrue(item["hiddenRecent"])
+        self.lib.activate(item["id"])
+        row, = self.lib.tracks(item["id"])
+        self.assertEqual(self.lib.path(row["digest"]).read_bytes(), self.audio.read_bytes())

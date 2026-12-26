@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 
 CACHE = Path(__file__).resolve().parents[1] / "Cache"
 PYTHON = CACHE / "separator-env" / "Scripts" / "python.exe"
@@ -28,6 +29,30 @@ def probe():
         return json.loads(output)["devices"]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError):
         return {}
+
+
+def setup_tools():
+    return dict(uv=(CACHE / "separator-packages/bin/uv.exe").is_file() or bool(shutil.which("uv")),
+                powershell=bool(shutil.which("powershell.exe")),
+                script=(CACHE.parent / "Setup-Separator.ps1").is_file(),
+                environment=PYTHON.is_file(), nvidia=bool(shutil.which("nvidia-smi")))
+
+
+def setup_runtime(device):
+    if device not in ("cpu", "cuda"):
+        raise ValueError("Choose CPU or CUDA.")
+    tools = setup_tools()
+    if not all(tools[k] for k in ("uv", "powershell", "script")):
+        raise RuntimeError("Setup needs uv, Windows PowerShell and Setup-Separator.ps1.")
+    CACHE.mkdir(exist_ok=True)
+    log = CACHE / "separator-setup.log"
+    with log.open("wb") as stream:
+        result = subprocess.run([shutil.which("powershell.exe"), "-NoProfile", "-NonInteractive",
+                                 "-File", str(CACHE.parent / "Setup-Separator.ps1"), "-Device", device],
+                                cwd=CACHE.parent, stdin=subprocess.DEVNULL, stdout=stream,
+                                stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+    if result.returncode:
+        raise RuntimeError(f"Installation failed. Check {log} for details.")
 
 
 def entry(key, devices):

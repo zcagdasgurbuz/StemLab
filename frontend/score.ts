@@ -6,7 +6,10 @@ const scorePrograms:Record<string,number>={
   orchestra_hit:55,trumpet:56,trombone:57,tuba:58,french_horn:60,brass_section:61,soprano_and_alto_sax:65,
   tenor_sax:66,baritone_sax:67,oboe:68,english_horn:69,bassoon:70,clarinet:71,flutes:73,synth_lead:80,synth_pad:88
 }
-const bassTunings:Record<string,number[]>={Standard:[43,38,33,28],'Drop D':[43,38,33,26],'5-string B':[43,38,33,28,23]}
+const bassTunings:Record<string,number[]>={
+  Standard:[43,38,33,28], 'Half step down':[42,37,32,27], 'Drop D':[43,38,33,26],
+  '5-string B':[43,38,33,28,23], '5-string half step down':[42,37,32,27,22]
+}
 function scoreKind(id:string){
   return id.endsWith('_guitar')?'guitar':id.endsWith('_bass')?'bass':id==='drums'?'drums':'staff'
 }
@@ -174,10 +177,6 @@ function bindScoreExport(){
         instrument.disabled=false
       }
       configure()
-      if(!el('sheetPanel').hidden&&!el('tabTools').hidden&&part.id===(el('musicSource') as HTMLSelectElement).value&&presets===tunings){
-        tuning.value=(el('tabTuning') as HTMLSelectElement).value
-        capo.value=(el('tabCapo') as HTMLSelectElement).value
-      }
       row.append(label,instrument,tuning,capo,notation)
       target.append(row)
       rows.push({checkbox,read:()=>({name:part.name,notes:part.notes,instrument:instrument.value,

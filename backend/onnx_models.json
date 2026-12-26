@@ -30,7 +30,6 @@
     },
     "artifacts": {
       "release_asset_name": "bs_roformer_sw_6stem_dml.onnx",
-      "release_asset_url": "https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.2/bs_roformer_sw_6stem_dml.onnx",
       "release_asset_bytes": 756271929,
       "sha256": {
         "onnx": "4ceeb595ba701e2ac2bda758c5333ed9736e27644259aa4d77f924aceead26ac"
@@ -127,7 +126,6 @@
     },
     "artifacts": {
       "release_asset_name": "mvsep_mega_53.onnx",
-      "release_asset_url": "https://github.com/tucktuckg00se/intersect-stem-models/releases/download/v0.2.0/mvsep_mega_53.onnx",
       "release_asset_bytes": 1415950413,
       "sha256": {
         "onnx": "d3b1c838303a44cffdb7358c536ec99ebf8ded1f1c34075144c413839b40101a"

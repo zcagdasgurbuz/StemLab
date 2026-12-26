@@ -1,4 +1,4 @@
-"""Own the worker lifetime separately from playback and SQLite."""
+"""Own the worker lifetime separately from playback."""
 import json
 import hashlib
 import separator_catalog as sep
@@ -9,11 +9,10 @@ import subprocess
 import sys
 from threading import RLock, Thread, Timer, current_thread
 
-from model_registry import discover, DOWNLOADS, INTERSECT
+from model_registry import discover, KNOWN_MODELS, APP_MODELS
 
 
-LABELS = {"dml": "GPU · DirectML", "cuda": "GPU · CUDA", "cpu": "CPU",
-          "shared": "GPU · DirectML (INTERSECT bundle)"}
+LABELS = {"dml": "GPU · DirectML", "cuda": "GPU · CUDA", "cpu": "CPU"}
 
 
 def diagnostics():
@@ -47,6 +46,7 @@ class ModelManager:
     def __init__(self, root):
         self.local = root / "models"
         self.local.mkdir(exist_ok=True)
+        self.app_models = APP_MODELS if APP_MODELS.is_dir() and APP_MODELS != self.local else None
         self.lock = RLock()
         self._timer = None
         self._minutes = 10
@@ -56,6 +56,7 @@ class ModelManager:
         self.separator_devices = None
         self.damaged = set()
         self.closed = False
+        self.setting_up = False
 
         self.config = root / "model-folders.json"
         try:
@@ -98,15 +99,38 @@ class ModelManager:
                 selected = Path(path).resolve()
                 if not selected.is_dir():
                     raise ValueError("Folder unavailable")
-                if selected not in [self.local, INTERSECT / "models", *folders]:
+                if selected not in [self.local, self.app_models, *folders]:
                     folders.append(selected)
             tmp = self.config.with_suffix(".tmp")
             tmp.write_text(json.dumps(list(map(str,folders))),encoding="utf8")
             tmp.replace(self.config)
             self.extra = folders
 
-    def catalog(self):
-        items, warnings = discover(self.local, extra=self.extra)
+    def setup_runtime(self, device):
+        with self.lock:
+            if self.closed or self.worker or self.setting_up:
+                raise RuntimeError("Finish the current model operation first.")
+            if self.separator_devices:
+                raise RuntimeError("The separator is already available.")
+            self.setting_up = True
+        try:
+            sep.setup_runtime(device)
+            self.separator_devices = sep.probe()
+            if not self.separator_devices:
+                raise RuntimeError("Installation finished but the separator check failed. See Cache/separator-setup.log.")
+            if device == "cuda" and "torch-gpu" not in self.separator_devices:
+                return "CPU is ready. CUDA was unavailable. Check the NVIDIA driver and refresh."
+            return "Setup complete. Choose a model in Browse."
+        finally:
+            with self.lock:
+                self.setting_up = False
+
+    def _discover(self):
+        folders = [self.app_models, *self.extra] if self.app_models else self.extra
+        return discover(self.local, extra=folders)
+
+    def catalog(self, refresh=False):
+        items, warnings = self._discover()
         if not self.worker or not self.checks:
             self.checks = diagnostics()
         self.choices = {k:v for k,v in LABELS.items() if self.checks.get(k)=="Ready"}
@@ -122,8 +146,9 @@ class ModelManager:
                                devices=[d for d in devices if d in m["devices"]],
                                params=options(m, {}), engine=rt["engine"], channels=rt["channels"],
                                rate=rt["sample_rate_hz"]))
-        if not self.separator_devices:
+        if (refresh or not self.separator_devices) and not self.worker and not self.setting_up:
             self.separator_devices = sep.probe()
+        self.separator_devices = self.separator_devices or {}
         devices.update(self.separator_devices)
         available = []
         for key in sep.MODELS:
@@ -133,16 +158,15 @@ class ModelManager:
             if item["size"]:
                 models.append(item)
             available.append(item)
-        missing = [r["name"] for r in DOWNLOADS if r["model_id"] not in items]
-        shared = INTERSECT / "models"
-        return dict(models=models, available=available, separatorFolder=str(sep.FOLDER), warnings=warnings, devices=devices,
+        missing = [r["name"] for r in KNOWN_MODELS if r["model_id"] not in items]
+        return dict(tools=sep.setup_tools(), models=models, available=available, separatorFolder=str(sep.FOLDER), warnings=warnings, devices=devices,
                     checks=[dict(name=LABELS[k], result=v) for k,v in self.checks.items()],
                     folder=str(self.local), extra=list(map(str,self.extra)),
-                    shared=str(shared) if shared.is_dir() else None, missing=missing)
+                    appFolder=str(self.app_models) if self.app_models else None, missing=missing)
 
     def install(self, key):
         with self.lock:
-            if self.closed or self.worker:
+            if self.closed or self.worker or self.setting_up:
                 raise RuntimeError("Unload the current model first.")
             if key not in sep.MODELS or not self.separator_devices:
                 raise ValueError("Check the separator installation and refresh.")
@@ -156,7 +180,7 @@ class ModelManager:
 
     def start(self, key, device):
         with self.lock:
-            if self.closed or self.worker:
+            if self.closed or self.worker or self.setting_up:
                 raise RuntimeError("Unload the current model first.")
             if key in sep.MODELS:
                 item = sep.entry(key, self.separator_devices or {})
@@ -166,7 +190,7 @@ class ModelManager:
                 self._launch(sep.command(key, device), key, device, "Loading")
                 return
             builtin = key == WPE_ID
-            item = BUILTIN if builtin else discover(self.local, extra=self.extra)[0].get(key)
+            item = BUILTIN if builtin else self._discover()[0].get(key)
             if not item or device not in item["devices"] or (not builtin and device not in (self.choices or {})):
                 raise ValueError("Refresh the model list and choose a valid model and device.")
             self.item = item

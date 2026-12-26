@@ -9,7 +9,7 @@ import soundfile as sf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mixer import Mixer, RATE, Track
 from separation import separate
-from storage import Library
+from projects import Library
 
 
 class SeparationTest(unittest.TestCase):
@@ -90,10 +90,7 @@ class SeparationTest(unittest.TestCase):
         meta = dict(model="test", sha256="a"*64, stems=["left"])
         for _ in range(2):
             child, = lib.save_split(key, parent, self.folder, meta)
-            link = lib.db.execute("""SELECT a.track_id FROM operation_tracks a
-                JOIN operation_tracks b USING(operation_id)
-                WHERE a.direction='in' AND b.direction='out' AND b.track_id=?""", (child,))
-            self.assertEqual(link.fetchone()[0], parent)
+            self.assertEqual(next(t["source"] for t in lib.tracks(key) if t["id"] == child), parent)
             parent = child
         with self.assertRaises(FileNotFoundError):
             lib.save_split(key, parent, self.folder, dict(meta, stems=["left", "right"]))

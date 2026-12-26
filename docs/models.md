@@ -6,8 +6,8 @@ Loaded means session initialization completed. The first inference can allocate 
 
 ## Download and install
 
-1. Open **Models → Setup → Browse model releases** to visit the [INTERSECT model releases](https://github.com/tucktuckg00se/intersect-stem-models/releases). Already installed models are available in Models.
-2. For BS RoFormer SW choose `bs_roformer_sw_6stem_dml.onnx` from v0.2.2. For MVSep Mega 53 choose `mvsep_mega_53.onnx` from v0.2.0. Keep the exact filename. These two releases have built-in metadata. Other downloads may require a manifest or unsupported preprocessing.
+1. For direct model downloads, open **Models > Browse**. For existing ONNX files, open **Models > Folders**.
+2. StemLab includes local definitions for `bs_roformer_sw_6stem_dml.onnx` and `mvsep_mega_53.onnx`. The [BS RoFormer SW mirror](https://huggingface.co/Blakus/bs_roformer_sw_6stem) and [ZFTurbo's MVSep Mega 53 release](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21) provide background on the models. Original training checkpoints require conversion. Renaming a checkpoint will not work.
 3. Use **Open local models folder** and move the file there, or choose **Folders → Add folder** and select the directory containing the ONNX file. Prefer a dedicated model folder. Scanning excludes subdirectories.
 4. Refresh, select a device, and click **Load model**. A checksum mismatch blocks loading. Check the release, filename and download completeness if that happens.
 
@@ -15,7 +15,9 @@ Additional directories are saved in model-folders.json in the library. Removing 
 
 ## Optional audio-separator worker
 
-Install [uv](https://docs.astral.sh/uv/) and run one of these commands in PowerShell from the repo root. Close StemLab first. The CUDA option targets an NVIDIA driver compatible with CUDA 13.0. It also provides CPU inference.
+Open **Models > Setup**. If Browse downloads show CPU or CPU + CUDA, skip installation. Otherwise, install [uv](https://docs.astral.sh/uv/) if prompted and restart StemLab. Choose CPU or NVIDIA GPU and click **Install separator**. Leave the app running while it downloads packages. Setup verifies the environment before enabling model downloads. If setup fails, check `Cache/separator-setup.log` and select Refresh after fixing the problem.
+
+For manual installation or to switch builds, close StemLab and run one of these commands in PowerShell from the repo root. The CUDA option targets an NVIDIA driver compatible with CUDA 13.0. It also provides CPU inference.
 
 ```powershell
 .\Setup-Separator.ps1 -Device cuda
@@ -36,7 +38,7 @@ The curated list in `backend/separator_models.json` uses [audio-separator 0.49.2
 
 Opening Models or refreshing it while unloaded starts a short isolated ONNX calculation. Setup reports each tested provider. Ready confirms that the test ran. A real model can still fail for other reasons such as memory or unsupported operators. Missing optional providers can be ignored when your preferred one works.
 
-For standalone CPU and Windows DirectML support, close StemLab, install [64-bit Python 3.12](https://www.python.org/downloads/windows/) and use PowerShell from the StemLab checkout with a clean project environment. Keep the existing ComfyUI environment separate.
+For standalone CPU and Windows DirectML support, close StemLab, install [64-bit Python 3.12](https://www.python.org/downloads/windows/) and use PowerShell from the StemLab checkout with a clean project environment. Use a dedicated environment for the desktop app.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -50,13 +52,11 @@ Recheck **Models → Setup**. For other environments see [ONNX Runtime installat
 
 The Python worker uses the ONNX Runtime package in the active interpreter. The Windows requirements select onnxruntime-directml, which includes CPU support. Install a single ONNX Runtime variant in the project virtual environment. CUDA is an alternative if its provider and compatible NVIDIA libraries are installed.
 
-If Python lacks DirectML, a separately labeled optional GPU choice uses the already installed Windows x64 DirectML bundle under INTERSECT. It calls ONNX Runtime C API 24 in the worker. The CPU and Python GPU paths do not load this bundle. If INTERSECT is removed, models and DLLs in its directories may also disappear.
-
 ## Discovery
 
-StemLab reads the INTERSECT catalog under %APPDATA%\INTERSECT\models and the models folder under the selected StemLab library, followed by any additional folders. No downloads happen during discovery. Refresh rescans these folders. Models absent from disk are skipped. The first installed entry for an ID wins, with INTERSECT entries scanned first.
+StemLab checks the local library's models directory, then the models directory beside the launcher if present, then folders you add. The first matching model ID wins. Discovery is offline. The worker verifies the checksum on load.
 
-For any other independent model, place a trusted ONNX file and a JSON manifest in the local models folder. Use a unique ID. The manifest can be a single record or an INTERSECT-style object with a models array. Replace the example digest with the file's actual lowercase SHA-256 value and set all dimensions and names to match the export.
+For any other independent model, place a trusted ONNX file and a JSON manifest in the local models folder. Use a unique ID. The manifest can be a single record or an object with a models array. Replace the example digest with the file's actual lowercase SHA-256 value and set all dimensions and names to match the export.
 
 ```json
 {
@@ -91,7 +91,7 @@ Optional top-level metadata controls category, search, supported devices and ini
   "description": "Reduces background noise.",
   "tags": ["cleanup", "denoise"],
   "defaults": ["dry"],
-  "devices": ["cpu", "dml", "cuda", "shared"],
+  "devices": ["cpu", "dml", "cuda"],
   "parameters": ["strength"]
 }
 ```

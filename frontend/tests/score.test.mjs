@@ -84,3 +84,16 @@ test('an assigned instrument overrides a single estimate and preserves mixed par
   tracks[0].instrument=''
   assert.equal(parts()[0].instrument,'distorted_electric_guitar')
 })
+
+test('half-step-down bass presets preserve sounding pitches and low open strings',()=>{
+  for(const [preset,expected] of [['Half step down',[42,37,32,27]],['5-string half step down',[42,37,32,27,22]]]){
+    const tuning=bassTunings[preset],low=expected.at(-1)
+    assert.deepEqual(Array.from(tuning),expected)
+    for(const instrument of ['electric_bass','acoustic_bass']){
+      const notes=[[0,.25,'','bass',low],[.5,.75,'','bass',low+1]]
+      const {score,omitted}=buildScore([{instrument,name:'Bass',notes,tuning,capo:0}],scoreTiming({result:{bpm:120},overrides:{}}))
+      assert.equal(omitted,0)
+      assert.deepEqual(Array.from(score.parts[0].notes,n=>[n.string,n.fret,n.midi]),[[expected.length,0,low],[expected.length,1,low+1]])
+    }
+  }
+})

@@ -16,8 +16,8 @@ import specialists
 from neural_analysis import beat_map, chord_key, segments
 from rhythm import regularize
 from music_features import RATE, analyze, fit_tempo, classify
-from storage import Library
-from storage_usage import trash_plan, purge_trash
+from projects import Library
+
 
 
 class FeatureTests(unittest.TestCase):
@@ -130,8 +130,8 @@ class AnalysisPersistence(unittest.TestCase):
                 out.writeframes(bytes(88200))
             lib = Library(Path(folder) / "library")
             try:
-                analysis.init(lib.db)
                 key = lib.create("test")
+                lib.activate(key)
                 lib.add(key, [path, path])
                 first, second = [r["id"] for r in lib.tracks(key)]
                 bridge = SimpleNamespace(_library=lib, _commands=Lock(), _key=key,
@@ -149,35 +149,37 @@ class AnalysisPersistence(unittest.TestCase):
                     worker.return_value.returncode = 0
                     analysis.run(bridge, key, first, ["notes"], {}, False)
                     self.assertIsNone(bridge._analysis_worker)
-                    self.assertIn(first, analysis.view(lib.db, key))
-                    self.assertFalse(analysis.view(lib.db, bridge._key))
+                    self.assertIn(first, analysis.summarize(lib.analysis_rows(key)))
+                    self.assertFalse(analysis.summarize(lib.analysis_rows(bridge._key)))
                     bridge._key, bridge._ids = key, [first, second]
                 result = analysis.run(bridge, key, first, tasks, {"bpm":120}, True)
                 self.assertFalse(result["cached"])
                 with patch("analysis.subprocess.Popen", side_effect=AssertionError):
                     result = analysis.run(bridge, key, second, tasks[::-1], {"bpm":90}, True)
                 self.assertTrue(result["cached"])
-                data = analysis.view(lib.db, key)
+                data = analysis.summarize(lib.analysis_rows(key))
                 self.assertFalse(data[first]["reference"])
                 self.assertEqual(data[first]["overrides"]["bpm"], 120)
                 self.assertTrue(data[second]["reference"])
                 self.assertEqual(data[second]["overrides"]["bpm"], 90)
                 # A legacy selection on a stem should not displace the original.
-                lib.db.execute("UPDATE track_analysis SET timing_mode=NULL")
-                legacy = analysis.view(lib.db, key)
+                with lib.access(key, True) as doc:
+                    for t in doc["tracks"]:
+                        t["analysis"]["timing_mode"] = None
+                legacy = analysis.summarize(lib.analysis_rows(key))
                 self.assertTrue(legacy[first]["reference"])
                 self.assertFalse(legacy[second]["reference"])
                 self.assertEqual(legacy[second]["overrides"]["bpm"], 90)
                 analysis.run(bridge, key, second, tasks, {"bpm":90}, False, independent=True)
-                self.assertTrue(analysis.view(lib.db, key)[second]["independent"])
+                self.assertTrue(analysis.summarize(lib.analysis_rows(key))[second]["independent"])
                 analysis.run(bridge, key, second, tasks, {"bpm":90}, True)
-                self.assertEqual(analysis.view(lib.db, key), data)
+                self.assertEqual(analysis.summarize(lib.analysis_rows(key)), data)
                 with patch("analysis.subprocess.Popen") as worker:
                     worker.return_value.returncode = 1
                     worker.return_value.communicate.return_value = ("", "")
                     with self.assertRaisesRegex(ValueError, "cancelled"):
                         analysis.run(bridge, key, first, tasks, {}, True, force=True)
-                    self.assertEqual(analysis.view(lib.db, key), data)
+                    self.assertEqual(analysis.summarize(lib.analysis_rows(key)), data)
                     worker.return_value.returncode = 0
                     worker.return_value.communicate.return_value = ('{"bpm":123}', "")
                     result = analysis.run(bridge, key, first, tasks, {"bpm":120}, False, force=True)
@@ -208,8 +210,9 @@ class AnalysisPersistence(unittest.TestCase):
                             self.assertEqual(report["data"][first]["variant"], key_name)
                     self.assertEqual(worker.call_count, 5)
                 lib.set_deleted(key, True)
-                purge_trash(lib, key, trash_plan(lib, key)[0])
-                for table in ("track_analysis", "analysis_cache"):
-                    self.assertEqual(lib.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)
+                self.assertTrue(lib.folder(key).is_dir())
+                self.assertFalse(any(p["id"]==key for p in lib.projects()))
+                lib.set_deleted(key, False)
+                self.assertIn(first, analysis.summarize(lib.analysis_rows(key)))
             finally:
                 lib.close()

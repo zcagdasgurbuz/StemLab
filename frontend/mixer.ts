@@ -1,7 +1,7 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
-type Project = {id:string,name:string,legacy?:boolean}
-type Lists = {projects:Project[],trash:Project[]}
-type Session = Lists & { analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
+type Project = {id:string,name:string,path:string,audioBytes?:number,hiddenRecent?:boolean}
+type Lists = {home:string,customHome:boolean,warning:string,projects:Project[],trash:Project[]}
+type Session = Lists & { compact:boolean, masterDb:number, analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type CountIn = {bpm:number,meter:string,bars:number}
 type State = { countIn?:number, undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false,analyzing=false
@@ -12,34 +12,46 @@ interface Bridge {
   analysis_available():Promise<boolean>
   analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean,force:boolean,independent:boolean,instrument:string|null,variant:string):Promise<{data:AnalysisMap,cached:boolean}>
   analysis_cancel():Promise<void>
-  trash_preview(key:string|null):Promise<TrashPlan>
-  trash_delete(key:string|null,preview:TrashPlan):Promise<{removed:number,failed:number,lists:Lists}>
+  show_folder(key:string):Promise<void>
+  set_project_folder(reset:boolean):Promise<Pick<Lists,"home"|"customHome">|null>
+  project_location():Promise<string|null>
   storage_report():Promise<StorageReport>
-  storage_cleanup(preview:Record<string,string>):Promise<{removed:number,failed:number}>
+  merge_sections(key:string,sections:MergePart[],name:string,mode:string):Promise<{session:Session,selected:string}>
+  move_sections(key:string,source:string,sections:SectionMove[]):Promise<{session:Session,selected:string}>
   track_edit(key:string,ids:string[],action:string,name:string,color:string|null,levels:boolean):Promise<{session:Session,selected:string|null}>
   export_tab(score:TabScore|MultiScore):Promise<string|null>
   export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string,peakMode:string,targetDb:number):Promise<string[]|null>
   reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
   split_start(id:string,names:string[],params:Record<string,number>):Promise<void>
   split_cancel():Promise<void>
-  split_finish():Promise<Pick<Session,'tracks'|'settings'>>
+  split_finish():Promise<Pick<Session,'tracks'|'settings'|'projects'>>
   model_folder(index:number|null):Promise<void>
   model_link(key:string):Promise<void>
-  model_catalog():Promise<Catalog>
+  model_setup(device:string):Promise<string>
+  model_catalog(refresh:boolean):Promise<Catalog>
   model_install(key:string):Promise<void>
   model_load(key:string, device:string):Promise<void>
   model_unload():Promise<void>
   model_status():Promise<ModelState>
   model_memory():Promise<{name:string,used:number,total:number}|null>
+  pitch_shift(key:string,ids:string[],semitones:number,inPlace:boolean):Promise<{session:Session,outputs:string[]}|null>
+  pitch_status():Promise<string>
+  pitch_cancel():Promise<void>
   startup(): Promise<Session>
-  project(action:string,value:string): Promise<Session|Lists>
+  project_folder():Promise<Session|null>
+  project_folder(key:string):Promise<string|null>
+  hide_recent(key:string):Promise<void>
+  project(action:string,value:string|{source:string,name:string,custom:boolean}): Promise<Session|Lists>
   set_idle(minutes:number):Promise<void>
-  save(key:string, ids:string[], settings:Setting[]): Promise<void>
+  save(key:string, ids:string[], settings:Setting[], masterDb:number): Promise<void>
   finish_close(): Promise<void>
   choose(): Promise<Session|null>
-  mix(values:Setting[],gesture:number): Promise<void>
+  mix(values:Setting[],gesture:number,masterDb:number): Promise<void>
   history_step(key:string,direction:string): Promise<{label:string,session:Session}|null>
   transport(play:boolean|null, frame:number|null, countIn:CountIn|null): Promise<State>
+  audio_outputs():Promise<{names:string[],default:string,selected:string}>
+  set_output(name:string):Promise<void>
+  set_sidebar(compact:boolean):Promise<void>
   set_buffer(frames:number): Promise<void>
   status(): Promise<State>
 }
@@ -156,7 +168,9 @@ function bindCountIn(){
     }
   }
 }
+let playheadFrame=0
 function state(s:State){
+  playheadFrame=s.frame
   historyButtons(s)
   playing=s.playing
   if(remainingBeats!==(s.countIn||0)){
@@ -164,7 +178,12 @@ function state(s:State){
     showCount()
   }
   musicPosition(s.frame/session.rate)
-  text('play',playing?'Ⅱ':'▶')
+  const play=el('play')
+  const label=playing?'Pause':'Play'
+  if(play.getAttribute('aria-label')!==label){
+    play.setAttribute('aria-label',label)
+    play.title=label+' (Space)'
+  }
   text('now',clock(s.frame/session.rate,true))
   if(session.length)el('cursor').style.left='calc(var(--strip) + (100% - var(--strip)) * '+s.frame/session.length+')'
   const meter=el('meter').firstElementChild as HTMLElement
@@ -172,7 +191,9 @@ function state(s:State){
   meter.style.background=s.peak>1?'#ff8465':'var(--mint)'
   const buffer=el('buffer') as HTMLSelectElement
   buffer.disabled=playing
-  text('hint',playing?'Pause to change buffer size.':'Larger buffers can reduce pops.')
+  const output=el('outputDevice') as HTMLSelectElement
+  output.disabled=playing||output.dataset.ready!=='yes'
+  text('hint',playing?'Pause playback to change audio settings.':'Larger buffers can reduce pops.')
   text('latency',s.latency?'Output latency · '+s.latency+' ms':'')
   text('drops',s.underruns?'Underruns '+s.underruns:'')
 }
@@ -184,7 +205,7 @@ function transport(play:boolean|null, frame:number|null=null){
 }
 function draw(){
   if(!session?.length)return
-  if(!el("sheetPanel").hidden){drawMusic();return}
+  if(el('desk').hidden){drawMusic();return}
   const seconds=session.length/session.rate
   const step=[.1,.2,.5,1,2,5,10,15,20,30,60,120,300,600].find(v=>seconds/v<=el('ticks').clientWidth/56) || Math.ceil(seconds/10)
   el('desk').style.setProperty('--grid',100*step/seconds+'%')
@@ -212,6 +233,32 @@ function draw(){
   })
   drawMusic()
 }
+function displayMaster(){
+  const fader=el('masterGain') as HTMLInputElement
+  const db=session.masterDb
+  const value=db===-60?'-\u221e dB':(db>0?'+':'')+db.toFixed(1)+' dB'
+  fader.value=String(taper(db,decibels,position))
+  fader.setAttribute('aria-valuetext',value)
+  text('masterValue',value)
+}
+function bindMaster(){
+  const fader=el('masterGain') as HTMLInputElement
+  let gesture:number|undefined
+  fader.oninput=()=>{
+    if(busy){displayMaster();return}
+    gesture??=++nextGesture
+    session.masterDb=taper(Number(fader.value),position,decibels)
+    displayMaster()
+    sendMix(gesture)
+  }
+  fader.onchange=fader.onblur=()=>{gesture=undefined}
+  fader.ondblclick=()=>{
+    if(busy||session.masterDb===0)return
+    session.masterDb=0
+    displayMaster()
+    sendMix()
+  }
+}
 let nextGesture=0
 function refresh(send=true,gesture?:number){
   const solo=mix.some(s=>s.solo)
@@ -231,20 +278,48 @@ function refresh(send=true,gesture?:number){
     gain.setAttribute('aria-valuetext',g.value)
     p.value=s.pan===0?'C':Math.abs(Number(pan.value))+(s.pan<0?'L':'R')
   })
-  if(send){
-    const snapshot=structuredClone(mix)
-    const token=gesture??++nextGesture
-    command(()=>api.mix(snapshot,token))
-    ;(el('undo') as HTMLButtonElement).disabled=separating
-    ;(el('redo') as HTMLButtonElement).disabled=true
-    dirty=true
-    text('message','Saving…')
-    clearTimeout(timer)
-    timer=window.setTimeout(()=>command(flush),300)
-  }
+  if(send)sendMix(gesture)
+}
+function sendMix(gesture?:number){
+  const snapshot=structuredClone(mix),master=session.masterDb
+  const token=gesture??++nextGesture
+  command(()=>api.mix(snapshot,token,master))
+  ;(el('undo') as HTMLButtonElement).disabled=separating
+  ;(el('redo') as HTMLButtonElement).disabled=true
+  dirty=true
+  text('message','Saving…')
+  clearTimeout(timer)
+  timer=window.setTimeout(()=>command(flush),300)
 }
 let previousSize='1024'
 let inTrash=false
+function nameProject(source?:Project,saveAs=false){
+  text('projectParent',session.home)
+  el('projectParent').dataset.custom=''
+  const name=el('name') as HTMLInputElement
+  name.dataset.source=source?.id||''
+  text('nameHeading',saveAs?'Save as':source?'Duplicate project':'New project')
+  text('confirm',saveAs?'Save and open':source?'Duplicate and open':'Create')
+  text('nameStatus','')
+  el('copyHint').hidden=!source
+  name.value=''
+  if(source){
+    text('copyHint','Copies '+readableSize(source.audioBytes||0)+' of audio into independent files, along with the mix and saved analysis.')
+    const names=new Set([...session.projects,...session.trash].map(p=>p.name.toLowerCase()))
+    for(let n=1;;n++){
+      const suffix=n===1?' copy':' copy '+n
+      const candidate=source.name.slice(0,100-suffix.length).trimEnd()+suffix
+      if(!names.has(candidate.toLowerCase())){name.value=candidate;break}
+    }
+  }
+  ;(el('create') as HTMLDialogElement).showModal()
+  name.select()
+}
+function showRecents(data:Session){
+  const recent=data.projects.filter(project=>!project.hiddenRecent)
+  projectList('recentList',recent.slice(0,8))
+  projectList('quick',data.project?[]:recent.slice(0,4))
+}
 function projectList(target:string, projects:Project[]){
   const container=el(target)
   container.replaceChildren()
@@ -258,7 +333,8 @@ function projectList(target:string, projects:Project[]){
     button.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>'
     const name=document.createElement('span')
     name.className='projectName'
-    button.title=name.textContent=project.name
+    name.textContent=project.name
+    button.title=project.path
     button.append(name)
     if(project.id===session.project){
       button.classList.add('current')
@@ -266,35 +342,88 @@ function projectList(target:string, projects:Project[]){
     }
     button.onclick=()=>{
       ;(el('library') as HTMLDialogElement).close()
-      if(project.id!==session.project)openSession('open',project.id)
+      if(project.id!==session.project||project.hiddenRecent)openSession('open',project.id)
     }
-    if(target!=='results'||!inTrash){
-      container.append(button)
+    if(target!=='results'){
+      const wrapper=document.createElement('div'),remove=document.createElement('button')
+      wrapper.className='recentItem'
+      remove.className='forgetRecent'
+      remove.innerHTML='&times;'
+      remove.title='Remove from recent projects'
+      remove.setAttribute('aria-label','Remove '+project.name+' from recent projects')
+      remove.onclick=()=>{
+        const dialog=el('confirmRecent') as HTMLDialogElement
+        text('recentName',project.name)
+        el('keepRecent').onclick=()=>dialog.close()
+        el('removeRecent').onclick=()=>{
+          dialog.close()
+          remove.disabled=true
+          command(async()=>{
+            try{
+              await api.hide_recent(project.id)
+              const item=session.projects.find(p=>p.id===project.id)
+              if(item)item.hiddenRecent=true
+              showRecents(session)
+            }finally{remove.disabled=false}
+          })
+        }
+        dialog.showModal()
+      }
+      wrapper.append(button,remove)
+      container.append(wrapper)
       continue
     }
+    const location=document.createElement('small')
+    location.textContent=project.path
+    name.append(location)
     const row=document.createElement('div')
     row.className='projectRow'
     const action=document.createElement('button')
     action.className='projectAction'
-    action.textContent='Restore'
-    action.setAttribute('aria-label','Restore '+project.name)
-    action.onclick=()=>openSession('restore',project.id)
-    name.title=project.name
-    row.append(name,action)
+    action.textContent=inTrash?'Restore':'Duplicate'
+    action.setAttribute('aria-label',action.textContent+' '+project.name)
+    action.onclick=()=>inTrash?openSession('restore',project.id):nameProject(project)
+    name.title=project.path
+    row.append(inTrash?name:button,action)
     container.append(row)
   }
 }
+function sidebar(compact:boolean){
+  el('sidebar').classList.toggle('compact',compact)
+  const toggle=el('toggle')
+  toggle.setAttribute('aria-expanded',String(!compact))
+  toggle.title=compact?'Expand sidebar':'Collapse sidebar'
+  toggle.setAttribute('aria-label',toggle.title)
+}
+async function firstOutput(){
+  text('firstOutput','Checking playback devices...')
+  try{
+    const {selected,names,default:system}=await api.audio_outputs()
+    text('firstOutput',selected?(names.includes(selected)?selected:'Saved output unavailable. Choose another device.'):
+      system?'Windows default \u2014 '+system:names.length?'Choose a stereo output.':'No stereo output detected.')
+  }catch{text('firstOutput','Unable to check devices. Open Audio settings to retry.')}
+}
 function navigation(data:Session){
+  sidebar(data.compact)
+  el('projectWarning').hidden=!data.warning
+  text('projectWarning',data.warning)
+  el('title').title=data.projects.find(p=>p.id===data.project)?.path||data.home
+  ;(el('saveAs') as HTMLButtonElement).disabled=!data.project
   el('workspace').hidden=!data.project
   el('welcome').hidden=!!data.project
   el('open').hidden=!data.project
   ;(el('closeProject') as HTMLButtonElement).disabled=!data.project
   text('title',data.projects.find(p=>p.id===data.project)?.name||'Projects')
-  text('welcomeTitle',data.projects.length?'Open a project':'Create your first project')
-  text('intro',data.projects.length?'Continue a recent mix or start a new one.':'Bring your stems together on one timeline.')
-  el('pick').hidden=!data.projects.length&&!data.trash.length
-  projectList('recentList',data.projects.slice(0,8))
-  projectList('quick',data.project?[]:data.projects.slice(0,4))
+  const first=!data.project&&!data.projects.length&&!data.trash.length&&!data.warning
+  el('firstRun').hidden=!first
+  text('welcomeTitle',first?'Welcome to StemLab':'Open a project')
+  text('intro',first?'Create a project and add a song, or open a folder of stems.':'Continue a recent mix or start a new one.')
+  text('pick',first?'Open folder\u2026':'Open project')
+  if(first){
+    text('firstPath',data.home)
+    firstOutput()
+  }
+  showRecents(data)
   ;(el('idle') as HTMLSelectElement).value=String(data.idle)
   previousSize=String(data.buffer)
   ;(el('buffer') as HTMLSelectElement).value=previousSize
@@ -463,7 +592,14 @@ function bindTrack(row:HTMLElement,i:number){
     const multi=selection.size>1
     for(const id of ['moveUp','moveDown','nest','outdent','resetTrack','duplicate','editTrack','menuSeparate'])el(id).hidden=multi
     for(const id of ['editTrack','duplicate','menuMerge','menuExport','remove'])(el(id) as HTMLButtonElement).disabled=separating
+    el('menuMergeSections').hidden=!multi
+    ;(el('menuMergeSections') as HTMLButtonElement).disabled=separating||analyzing
     el('menuMerge').hidden=!multi
+    ;(el('menuPitch') as HTMLButtonElement).disabled=separating||analyzing||busy||
+      session.tracks.some(t=>selection.has(t.id)&&!t.frames)
+    el('menuSections').hidden=multi
+    ;(el('menuSections') as HTMLButtonElement).disabled=separating||analyzing||!track.frames||
+      !session.tracks.some(t=>t.id!==track.id&&t.frames>0)
     text('remove',multi?'Remove '+selection.size+' tracks…':'Remove from project…')
     const menu=el('trackMenu')
     ;(el('menuSeparate') as HTMLButtonElement).disabled=separating||!track.frames
@@ -511,6 +647,7 @@ function bindTrack(row:HTMLElement,i:number){
 }
 function load(data:Session, current?:Setting[]){
   session=data
+  displayMaster()
   layoutGroups()
   mix=current??structuredClone(data.settings)
   el('rows').replaceChildren()
@@ -574,11 +711,11 @@ async function flush(){
   clearTimeout(timer)
   if(!dirty||!session?.project)return
   const snapshot=structuredClone(mix)
-  const original=mix
+  const original=mix,master=session.masterDb
   const key=session.project
   try{
-    await api.save(key,session.tracks.map(t=>t.id),snapshot)
-    if(original===mix&&JSON.stringify(snapshot)===JSON.stringify(mix)){
+    await api.save(key,session.tracks.map(t=>t.id),snapshot,master)
+    if(original===mix&&master===session.masterDb&&JSON.stringify(snapshot)===JSON.stringify(mix)){
       dirty=false
       el('retry').hidden=true
       savedStatus()
@@ -588,39 +725,52 @@ async function flush(){
     throw e
   }
 }
-async function openSession(action:string,value=''){
+async function openSession(action:string,value:string|{source:string,name:string,custom:boolean}=''){
   if(busy)return
-  const managing=action==='trash'||action==='restore'
-  if(separating)return text(managing?'libraryNote':'message','Finish or cancel processing first.')
+  const managing=action==='trash'||action==='restore'||action==='folder'
+  if(separating)return text(action==='duplicate'||action==='new'?'nameStatus':managing?'libraryNote':'message','Finish or cancel processing first.')
   if(managing)el('library').inert=true
   busy=true
-  el('sidebar').inert=true
+  el('sidebar').inert=el('welcome').inert=true
   document.querySelector('header')!.inert=true
   el('desk').inert=true
   el('tools').inert=true
   try{
     await queue
     await flush()
-    text('message','Opening…')
-    const data=await (action==='startup'?api.startup():action==='add'?api.choose():api.project(action,value))
+    if(action==='startup')text('message','Checking project folders...')
+    else text('message','Opening…')
+    if(action==='export-folder'){
+      text('message','Saving project folder...')
+      const path=await api.project_folder(session.project!)
+      text('message',path?'Saved project folder to '+path:'Export cancelled')
+      return true
+    }
+    if(action==='folder')text('libraryNote','Opening folder...')
+    const data=await (action==='startup'?api.startup():action==='add'?api.choose():
+      action==='folder'?api.project_folder():api.project(action,value))
     if(data&&'project' in data)load(data)
     else if(data){
       session={...session,...data}
       navigation(session)
     }
-    if(managing){
+    if(action==='folder'){
+      if(data)(el('library') as HTMLDialogElement).close()
+      text('libraryNote','')
+    }else if(managing){
       el('search').dispatchEvent(new Event('input'))
-      text('libraryNote',action==='trash'?'Moved to Trash.':'Restored to Projects.')
+      text('libraryNote',action==='trash'?'Project archived.':'Restored to Projects.')
     }
     savedStatus()
     return true
   }catch(e){
-    if(managing)text('libraryNote',String(e))
+    if(action==='duplicate'||action==='new'){text('nameStatus',String(e));savedStatus()}
+    else if(managing&&(el('library') as HTMLDialogElement).open){savedStatus();text('libraryNote',String(e))}
     else error(e)
   }
   finally{
     el('library').inert=false
-    el('sidebar').inert=false
+    el('sidebar').inert=el('welcome').inert=false
     document.querySelector('header')!.inert=false
     el('desk').inert=false
     el('tools').inert=!session?.length
@@ -664,11 +814,88 @@ window.addEventListener('pywebviewready',()=>{
   bindAnalysis()
   bindScoreExport()
   bindStorage()
+  bindMaster()
   bindActions()
+  bindPitchShift()
+  bindSections()
+  bindMergeParts()
   const buffer=el('buffer') as HTMLSelectElement
   const prefs=el('preferences') as HTMLDialogElement
   const idle=el('idle') as HTMLSelectElement
-  el('settings').onclick=()=>{text('prefError','');prefs.showModal()}
+  const output=el('outputDevice') as HTMLSelectElement
+  let savedOutput=''
+  function outputNote(){
+    const missing=output.selectedOptions[0]?.disabled
+    el('outputNote').classList.toggle('warning',!!missing)
+    text('outputNote',missing?'Saved device unavailable. Choose another output or reconnect and restart StemLab.':
+      'Playback only. Restart StemLab to detect newly connected devices.')
+  }
+  const chooseHome=el('chooseHome') as HTMLButtonElement
+  const resetHome=el('resetHome') as HTMLButtonElement
+  function displayHome(){
+    text('defaultHome',session.home)
+    resetHome.disabled=!session.customHome
+  }
+  async function changeHome(reset:boolean){
+    chooseHome.disabled=resetHome.disabled=true
+    text('prefError','')
+    try{
+      const result=await api.set_project_folder(reset)
+      if(result)Object.assign(session,result)
+    }catch(e){text('prefError',String(e))}
+    finally{chooseHome.disabled=false;displayHome()}
+  }
+  chooseHome.onclick=()=>changeHome(false)
+  resetHome.onclick=()=>changeHome(true)
+  const prefTabs=document.querySelectorAll<HTMLButtonElement>('#settingsTabs button')
+  for(const tab of prefTabs)tab.onclick=()=>{
+    for(const button of prefTabs){
+      button.setAttribute('aria-pressed',String(button===tab))
+      el(button.getAttribute('aria-controls')!).hidden=button!==tab
+    }
+    prefs.scrollTop=0
+  }
+  el('settings').onclick=()=>{
+    displayHome()
+    text('prefError','')
+    text('outputNote','')
+    output.dataset.ready='no'
+    output.disabled=true
+    output.replaceChildren(new Option('Checking devices...',''))
+    prefs.showModal()
+    command(async()=>{
+      try{
+        const devices=await api.audio_outputs()
+        savedOutput=devices.selected
+        output.replaceChildren(new Option('Windows default'+(devices.default?' \u2014 '+devices.default:''),''),
+          ...devices.names.map(name=>new Option(name,name)))
+        if(savedOutput&&!devices.names.includes(savedOutput)){
+          const unavailable=new Option(savedOutput+' (unavailable)',savedOutput)
+          unavailable.disabled=true
+          output.add(unavailable)
+        }
+        output.value=savedOutput
+        output.dataset.ready='yes'
+        output.disabled=playing
+        outputNote()
+      }catch(e){output.replaceChildren(new Option('Devices unavailable',''));text('prefError',String(e))}
+    })
+  }
+  output.onchange=()=>{
+    const selected=output.value
+    output.dataset.ready='no'
+    output.disabled=true
+    command(async()=>{
+      try{
+        await api.set_output(selected)
+        savedOutput=selected
+        text('prefError','')
+        text('latency','')
+        text('drops','')
+      }catch(e){output.value=savedOutput;text('prefError',String(e))}
+      finally{output.dataset.ready='yes';output.disabled=playing;outputNote()}
+    })
+  }
   el('doneSettings').onclick=()=>prefs.close()
   idle.onchange=()=>{
     const minutes=Number(idle.value)
@@ -699,32 +926,65 @@ window.addEventListener('pywebviewready',()=>{
   }
   const dialog=el('create') as HTMLDialogElement
   const name=el('name') as HTMLInputElement
-  el('new').onclick=()=>{name.value='';dialog.showModal();name.focus()}
+  el('new').onclick=()=>nameProject()
+  el('saveAs').onclick=()=>nameProject(session.projects.find(p=>p.id===session.project),true)
+  el('chooseParent').onclick=async()=>{
+    try{
+      const path=await api.project_location()
+      if(path){text('projectParent',path);el('projectParent').dataset.custom='yes'}
+    }catch(e){text('nameStatus',String(e))}
+  }
   el('cancel').onclick=()=>dialog.close()
-  el('nameForm').onsubmit=e=>{
+  dialog.oncancel=e=>{if(dialog.inert)e.preventDefault()}
+  el('nameForm').onsubmit=async e=>{
     e.preventDefault()
-    if(name.value.trim()){dialog.close();openSession('new',name.value.trim())}
+    const title=name.value.trim(),source=name.dataset.source
+    if(!title)return text('nameStatus','Enter a project name.')
+    if(busy||dialog.inert)return
+    dialog.inert=true
+    text('nameStatus',source?'Copying audio and project settings...':'Creating project...')
+    try{
+      const custom=!!el('projectParent').dataset.custom
+      const opened=await openSession(source?'duplicate':'new',{source:source||'',name:title,custom})
+      if(opened){dialog.close();if(source)library.close()}
+    }finally{dialog.inert=false}
   }
   const library=el('library') as HTMLDialogElement
   const search=el('search') as HTMLInputElement
+  document.querySelectorAll<HTMLElement>('#sidebar nav > button,#settings').forEach(button=>{
+    button.title=button.textContent!.trim()
+    button.setAttribute('aria-label',button.title)
+  })
   el('toggle').onclick=()=>{
-    el('sidebar').hidden=!el('sidebar').hidden
-    el('toggle').setAttribute('aria-expanded',String(!el('sidebar').hidden))
+    const compact=!el('sidebar').classList.contains('compact')
+    sidebar(compact)
     draw()
+    command(async()=>{
+      try{await api.set_sidebar(compact);session.compact=compact}
+      catch(e){sidebar(session.compact);draw();error(e)}
+    })
   }
   el('closeProject').onclick=()=>openSession('close')
   el('start').onclick=()=>el('new').click()
-  el('pick').onclick=()=>el('browse').click()
+  el('pick').onclick=()=>{if(el('firstRun').hidden)el('browse').click();else openSession('folder')}
+  el('firstAudio').onclick=()=>{prefTabs[0].click();el('settings').click()}
+  el('firstProjects').onclick=()=>{prefTabs[1].click();el('settings').click()}
+  prefs.onclose=()=>{
+    if(!el('firstRun').hidden){
+      text('firstPath',session.home)
+      firstOutput()
+    }
+  }
   function filter(){
     const term=search.value.trim().toLowerCase()
     const list=inTrash?session.trash:session.projects
     projectList('results',list.filter(p=>p.name.toLowerCase().includes(term)))
-    text('libraryNote',inTrash?'Trashed projects keep their audio and project names.':
-      list.some(p=>p.legacy)?'Open older sessions once to manage them in Storage.':'')
+    text('libraryNote',inTrash?'Archived folders stay on disk.':'')
   }
   function switchList(trash:boolean){
     inTrash=trash
     el('activeProjects').setAttribute('aria-pressed',String(!trash))
+    el('openFolder').hidden=trash
     el('deletedProjects').setAttribute('aria-pressed',String(trash))
     search.value=''
     filter()
@@ -733,6 +993,8 @@ window.addEventListener('pywebviewready',()=>{
   el('keepProject').onclick=()=>(el('confirmTrash') as HTMLDialogElement).close()
   el('activeProjects').onclick=()=>switchList(false)
   el('deletedProjects').onclick=()=>switchList(true)
+  el('openFolder').onclick=()=>openSession('folder')
+  el('exportFolder').onclick=()=>openSession('export-folder')
   el('browse').onclick=()=>{library.showModal();switchList(false)}
   search.oninput=filter
   search.onkeydown=e=>{if(!inTrash&&e.key==='Enter')el('results').querySelector('button')?.click()}
@@ -759,7 +1021,7 @@ window.addEventListener('pywebviewready',()=>{
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if((e.target as HTMLElement).closest('#countOptions'))return
+    if((e.target as HTMLElement).closest('#countOptions,#masterGain,#sidebar button'))return
     const shortcut=e.key.toLowerCase()
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(shortcut)&&!document.querySelector('dialog[open]')){
       e.preventDefault()
@@ -767,7 +1029,7 @@ window.addEventListener('pywebviewready',()=>{
       return
     }
     if(document.querySelector("dialog[open]")||e.target===buffer||e.ctrlKey||e.altKey||e.metaKey||busy||e.repeat)return
-    if((e.target as HTMLElement).closest('#sheetControls,#musicBar,#sheetPanel,#trackMenu,#separate,#merge,#exportMenuButton,#exportMenu,#history'))return
+    if((e.target as HTMLElement).closest('#analysisOverview,#sheetControls,#musicBar,#sheetPanel,#trackMenu,#separate,#merge,#exportMenuButton,#exportMenu,#history'))return
     const action:Record<string,string>={' ':'play',home:'home'}
     const key=action[e.key.toLowerCase()]
     if(key&&session?.length){e.preventDefault();el(key).click()}

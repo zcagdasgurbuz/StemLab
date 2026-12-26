@@ -24,7 +24,7 @@ class ProcessorTest(unittest.TestCase):
                              output_layout="mono", chunk_size_samples=1024))
             path = root/"clean.json"
             path.write_text(json.dumps(record))
-            items, warnings = discover(root, root/"empty")
+            items, warnings = discover(root)
             self.assertFalse(warnings)
             item = items["local.dry"]
             self.assertEqual(item["category"], "Restoration")
@@ -35,7 +35,7 @@ class ProcessorTest(unittest.TestCase):
                     options(BUILTIN, params)
             record["processing"]["parameters"] = ["unrecognized"]
             path.write_text(json.dumps(record))
-            self.assertFalse(discover(root, root/"empty")[0])
+            self.assertFalse(discover(root)[0])
 
     def test_channel_mapping_with_reused_buffers(self):
         audio = np.arange(32, dtype="float32").reshape(16, 2)

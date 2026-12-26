@@ -1,0 +1,105 @@
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import output
+
+# pywebview resolves argv[0] to a directory, even under a zipped unittest runner.
+with patch.object(sys, "argv", [__file__]):
+    import desktop
+
+
+class OutputTests(unittest.TestCase):
+    def setUp(self):
+        audio = patch.object(output, "sd")
+        self.sd = audio.start()
+        self.addCleanup(audio.stop)
+        self.sd.PortAudioError = RuntimeError
+        self.sd.query_hostapis.return_value = [
+            dict(name="MME", devices=[0], default_output_device=0),
+            dict(name="Windows WASAPI", devices=[1, 2, 3], default_output_device=2)]
+        self.sd.query_devices.return_value = [
+            dict(name="USB", max_output_channels=2),
+            dict(name="Mic", max_output_channels=0),
+            dict(name="USB", max_output_channels=2),
+            dict(name="Monitor", max_output_channels=2)]
+
+    def test_stereo_only_and_index_changes(self):
+        self.assertEqual(output.output_choices(), dict(names=["Monitor", "USB"], default="USB"))
+        output.start_output(None)
+        self.assertEqual(self.sd.OutputStream.call_args.kwargs["device"], 2)
+        devices = self.sd.query_devices.return_value
+        devices[2], devices[3] = devices[3], devices[2]
+        output.start_output(None, 512, "USB")
+        options = self.sd.OutputStream.call_args.kwargs
+        self.assertEqual((options["device"], options["blocksize"]), (3, 512))
+
+    def test_explicit_output_never_falls_back(self):
+        with self.assertRaises(ValueError):
+            output.start_output(None, name="Unplugged")
+        self.sd.OutputStream.assert_not_called()
+        self.sd.OutputStream.side_effect = RuntimeError("busy")
+        with self.assertRaises(ValueError):
+            output.start_output(None, name="Monitor")
+        self.sd.OutputStream.assert_called_once()
+
+    def test_project_folder_preference(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"):
+            root = Path(folder) / "lib"
+            custom = Path(folder).resolve() / "My projects"
+            custom.mkdir()
+            lib = desktop.Library(root)
+            try:
+                api = desktop.Bridge(lib)
+                api._window = Mock()
+                original = lib.folder(lib.create("Old"))
+                api._window.create_file_dialog.side_effect = [[str(original)], [str(custom)], None]
+                with self.assertRaises(ValueError):
+                    api.set_project_folder()
+                self.assertTrue(api.set_project_folder()["customHome"])
+                self.assertIsNone(api.set_project_folder())
+                api.set_idle(15)
+            finally:
+                lib.close()
+            lib = desktop.Library(root)
+            try:
+                self.assertEqual(lib.home, custom)
+                created = lib.folder(lib.create("New"))
+                self.assertEqual(created.parent, custom)
+                api = desktop.Bridge(lib)
+                self.assertFalse(api.set_project_folder(True)["customHome"])
+                self.assertEqual(lib.home, root / "Projects")
+                self.assertTrue(original.is_dir() and created.is_dir())
+            finally:
+                lib.close()
+
+    def test_preferences_and_pause_guard(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"):
+            lib = desktop.Library(Path(folder)/"lib")
+            try:
+                api = desktop.Bridge(lib)
+                api.set_sidebar(True)
+                api.set_buffer(2048)
+                stream = api._stream = Mock()
+                with self.assertRaises(ValueError):
+                    api.set_output("Missing")
+                stream.close.assert_not_called()
+                api.set_output("Monitor")
+                stream.close.assert_called_once()
+                self.assertIsNone(api._stream)
+                api.set_idle(15)
+                again = desktop.Bridge(lib)
+                self.assertEqual(again.audio_outputs()["selected"], "Monitor")
+                self.assertTrue(again._compact)
+                self.assertEqual((again._frames, again._minutes), (2048, 15))
+                again._mixer = Mock(playing=True)
+                with self.assertRaises(ValueError):
+                    again.set_output("")
+                again._mixer.playing = False
+                again.set_output("")
+                self.assertEqual(again.audio_outputs()["selected"], "")
+            finally:
+                lib.close()

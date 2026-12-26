@@ -1,11 +1,10 @@
-"""Read INTERSECT manifests and optional local manifests without modifying either."""
+"""Discover ONNX models in StemLab and user-selected folders."""
 import json
-import os
 from pathlib import Path
 import re
 from processors import WPE_ID, describe, shapes
 
-INTERSECT = Path(os.environ.get("APPDATA", ".")) / "INTERSECT"
+APP_MODELS = Path(__file__).resolve().parents[1] / "models"
 
 
 def parse_model(record, folder, source):
@@ -37,21 +36,20 @@ def parse_model(record, folder, source):
                 stems=stems, size=path.stat().st_size, path=path, record=record)
 
 
-DOWNLOADS = json.loads(Path(__file__).with_name("downloads.json").read_text(encoding="utf8"))
+KNOWN_MODELS = json.loads(Path(__file__).with_name("onnx_models.json").read_text(encoding="utf8"))
 
 
-def discover(local, shared=None, extra=()):
-    shared = shared or INTERSECT / "models"
+def discover(local, *, extra=()):
     found, warnings = {}, []
-    folders = [(shared, "INTERSECT"), (local, "Local")]
+    folders = [(local, "Local")]
     folders.extend((folder, folder.name) for folder in extra)
     for folder, source in folders:
         if not folder.is_dir():
             if folder in extra:
                 warnings.append(f"Folder unavailable: {folder}")
             continue
-        known = {r["artifacts"]["release_asset_name"] for r in DOWNLOADS}
-        for item in DOWNLOADS:
+        known = {r["artifacts"]["release_asset_name"] for r in KNOWN_MODELS}
+        for item in KNOWN_MODELS:
             model = parse_model(item, folder, source)
             if model:
                 found.setdefault(model["id"], model)
@@ -85,12 +83,3 @@ def discover(local, shared=None, extra=()):
             if path.name not in known:
                 warnings.append(f"{path.name} needs a matching JSON manifest.")
     return found, warnings
-
-
-def runtime_path():
-    folder = INTERSECT / "ort" / "win-x64-directml"
-    versions = [p for p in folder.glob("*/lib/onnxruntime.dll")
-                if re.fullmatch(r"\d+(\.\d+)+", p.parents[1].name)]
-    if not versions:
-        raise RuntimeError("Install the Windows DirectML runtime bundle in INTERSECT.")
-    return max(versions, key=lambda p: tuple(map(int, p.parents[1].name.split("."))))

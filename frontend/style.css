@@ -85,9 +85,21 @@ details[open]>summary:after{transform:rotate(45deg)}
 #recentList small,#results small{display:block;padding:12px}
 #settings{flex:none;display:flex;align-items:center;gap:12px;background:none;border:none;border-top:1px solid var(--edge);padding:0 24px;height:54px}
 #settings:hover{background:#20262e}
-#preferences{width:520px;max-height:92vh;overflow:auto}
+#preferences{width:530px}
+#preferences,#modelPanel{max-width:calc(100vw - 28px);scroll-padding:8px}
+#preferences .settingsFeature{border:1px solid #38474d;border-radius:10px;background:#1a252c;padding:16px;margin-bottom:18px}
+#preferences .settingsFeature b{font-size:15px;color:var(--mint)}
+#preferences .settingsFeature small{margin:6px 0 12px;color:#c4cdd6}
+#preferences .settingsFeature button{color:var(--mint);background:#203831;border-color:#3e665a}
+:is(#preferences,#modelPanel) button{max-width:100%;min-height:34px;height:auto;white-space:normal;padding-block:7px;overflow-wrap:anywhere}
+#preferences .line{flex-wrap:wrap}
+#preferences #defaultHome{padding:10px 12px;border-radius:7px;background:#11161c}
+#preferences #latency{color:var(--mint);font-variant-numeric:tabular-nums}
+#preferences #hint{color:#c6d1dc}
+#prefError:not(:empty),#modelWarning:not(:empty){padding:10px 12px;background:#352724;border-left:3px solid #ffb29e;border-radius:5px;line-height:1.5}
+#modelWarning:not(:empty){margin-bottom:12px;user-select:text}
+
 .preferences{min-height:198px}
-.preferences .line{flex-wrap:wrap}
 #preferences label{font-size:14px;font-weight:600}
 #preferences select{height:38px}
 #prefError{color:#ffac98;user-select:text}
@@ -96,7 +108,7 @@ details[open]>summary:after{transform:rotate(45deg)}
 #preferences small:empty{display:none}
 #preferences small{overflow-wrap:anywhere}
 #preferences select:disabled{opacity:.7}
-#outputNote.warning{color:#ffac98}
+#outputNote.warning,#modelPanel #runtimeStatus.warning{color:#ffac98}
 #prefError,#trashProject{color:#ffac98}
 
 #results .projectRow{display:flex;align-items:center;gap:6px}
@@ -194,14 +206,42 @@ h2{font-size:26px;letter-spacing:-.6px;margin:16px 0 6px}
 .setupRow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--edge)}
 .setupRow div{min-width:0;overflow-wrap:anywhere;user-select:text}
 .setupRow small{display:block;margin-top:4px;font-size:12px}
-#checks .setupRow{padding:7px 0}
+#setupView h3{font-size:15px;margin:20px 0 0}
+#setupView h3+p{margin:5px 0 7px}
+#setupView .setupGroup{border:1px solid var(--edge);border-radius:9px;margin-top:12px;background:#151a21;padding:0 12px}
+#setupView .setupGroup>summary{padding:10px 0;color:#dee6ee;font-weight:600}
+#setupView .setupGroup[open]{padding-bottom:12px}
+#setupView .setupGroup[open]>summary{color:var(--mint)}
+#setupView .setupGroup summary:hover{color:var(--mint)}
+#setupView .setupGroup p{overflow-wrap:anywhere;user-select:text}
+#setupView .setupGroup pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 Consolas,monospace;background:#0f1319;padding:10px;border-radius:6px;user-select:text}
+#setupView .setupGroup b{font-size:13px}
+#analysisSteps summary{padding:6px 0}
+#setupView #analysisChecks .setupRow div{display:flex;width:100%;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#analysisChecks small{margin:0}
+#analysisChecks .ready small{color:var(--mint)}
+#checks .setupRow{padding:9px 0}
+#checks .setupRow:last-child{border-bottom:none}
+#checks .setupRow small{font-weight:600}
+#checks .setupRow.missing small{color:#bcc6d1}
+#modelPanel summary:after{flex-shrink:0}
+#modelPanel .setupRow button{max-width:48%}
+#modelPanel #runtimeDevice{margin:0}
+@media(max-width:540px){
+  #preferences,#modelPanel{padding:16px}
+  :is(#modelTabs,#settingsTabs) button{flex:1 1 auto;padding-inline:6px}
+  #modelPanel .setupRow{flex-wrap:wrap;gap:8px}
+  #modelPanel .setupRow button{max-width:100%}
+  #modelPanel .setupCard .line button{flex:1 1 auto}
+  #modelPanel #processFooter{bottom:-16px}
+}
+
 #checks .setupRow div{display:flex;justify-content:space-between;width:100%;gap:18px}
 #checks small{margin:0;text-align:right}
 #checks .ready small{color:var(--mint)}
 #folderHint,#modelFolderHint,#setupView>b,#setupPrompt{display:block;margin-top:17px}
 #instructions{border:1px solid var(--edge);padding:0 12px;border-radius:8px}
 #instructions summary{color:var(--mint);padding:0}
-#instructions pre{font:12px/1.7 Consolas,monospace;background:#101318;padding:10px;user-select:text;overflow-x:auto}
 .guides{flex-wrap:wrap;padding-bottom:14px}
 #modelPanel .line{flex-wrap:wrap}
 #modelPanel #sourceName{display:block;white-space:normal;overflow-wrap:anywhere}

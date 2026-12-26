@@ -13,6 +13,15 @@ type Catalog = {
 }
 type ModelState = {file?:number,count?:number,done?:number,total?:number,status:string, key?:string, device?:string, error?:string}
 
+function separatorPlan(tools:Catalog['tools'],count:number){
+  if(!tools.script)return {step:'blocked',hint:'Restore Setup-Separator.ps1 in the StemLab folder, then choose Refresh.'}
+  if(!tools.powershell)return {step:'blocked',hint:'Windows PowerShell is required to run setup.'}
+  if(!tools.uv)return {step:'uv',hint:'Install the uv package manager, then restart StemLab to detect it.'}
+  return {step:'install',hint:tools.environment?
+    'The separator failed its check. Run setup again or choose Refresh after a manual repair.':
+    'Install the separator once to use the '+count+' models in Browse. Choose CPU for the smaller download.'}
+}
+
 function bindModels(){
   const dialog=el('modelPanel') as HTMLDialogElement
   const key=el('modelKey') as HTMLSelectElement
@@ -48,11 +57,13 @@ function bindModels(){
     el('runtimeMeter').hidden=false
     refresh.disabled=true
     el('modelTabs').inert=el('setupView').querySelector('section')!.inert=true
+    el('runtimeStatus').classList.remove('warning')
     text('runtimeStatus','Installing and checking the separator. You can close this panel and continue mixing.')
     try{
       text('runtimeStatus',await api.model_setup(runtimeDevice.value))
     }catch(e){
-      text('runtimeStatus',String(e))
+      el('runtimeStatus').classList.add('warning')
+      text('runtimeStatus','Separator setup failed. '+feedback(e))
       el('setupLog').hidden=!String(e).includes('separator-setup.log')
     }finally{
       installing=updating=false
@@ -238,11 +249,17 @@ function bindModels(){
       tab.setAttribute('aria-pressed',String(active))
       el(tab.dataset.view!).hidden=!active
     }
+    if(document.activeElement===document.body||document.activeElement?.closest('[hidden]')){
+      dialog.querySelector<HTMLButtonElement>('#modelTabs [aria-pressed="true"]')?.focus()
+    }
     dialog.scrollTop=0
   }
   async function link(id:string){
     try{await api.model_link(id)}
-    catch(e){text('modelWarning',String(e))}
+    catch(e){
+      text('modelWarning','Could not open the setup resource. '+feedback(e))
+      el('modelWarning').scrollIntoView({block:'nearest'})
+    }
   }
   function row(target:string,title:string,subtitle:string){
     const line=document.createElement('div')
@@ -250,6 +267,7 @@ function bindModels(){
     const label=document.createElement('div')
     const caption=document.createElement('small')
     caption.textContent=subtitle
+    line.dataset.subject=target==='folders'?subtitle:title
     label.textContent=title
     label.append(caption)
     line.append(label)
@@ -259,8 +277,34 @@ function bindModels(){
   function actionButton(parent:HTMLElement,label:string,fn:()=>void){
     const b=document.createElement('button')
     b.textContent=label
+    b.setAttribute('aria-label',label+' '+parent.dataset.subject)
     b.onclick=fn
     parent.append(b)
+  }
+  let scanId=0
+  async function analysisChecks(downloads:boolean){
+    const scan=++scanId
+    const list=el('analysisChecks')
+    list.textContent='Checking local files...'
+    text('analysisPrereq',downloads?'These tools share the separator environment. Install only what you use.':
+      'Set up the separator first. No separation model download is required for analysis.')
+    try{
+      const [beat,notes]=await Promise.all([api.analysis_available(),api.transcription_status()])
+      if(scan!==scanId)return
+      list.replaceChildren()
+      const check=(name:string,problem:string)=>{
+        const line=row('analysisChecks',name,problem||'Installed')
+        if(!problem)line.classList.add('ready')
+      }
+      check('Beat This! + ChordMini',beat?'':'Not installed')
+      for(const [id,issue] of Object.entries(notes.problems)){
+        const engine=notes.specialists[id]
+        const title=engine?engine.label+' ('+engine.instrument+')':'MuScriptor '+id[0].toUpperCase()+id.slice(1)
+        check(title,issue.startsWith('Run Setup-')?'Not installed':issue)
+      }
+    }catch(e){
+      if(scan===scanId)list.textContent='Could not check analysis files. '+feedback(e)+' Try Refresh.'
+    }
   }
   function setup(){
     el('folders').replaceChildren()
@@ -290,26 +334,22 @@ function bindModels(){
     el('providerChecks').replaceChildren()
     for(const check of catalog.checks)row('providerChecks',check.name,check.result)
     const status=(name:string,info:string,ok:boolean)=>row('checks',name,info).classList.add(ok?'ready':'missing')
-    status('Built-in effects','Ready',true)
-    status('ONNX models',[cpu?'CPU':'',gpu?'GPU':''].filter(Boolean).join(' + ')||'Setup needed',cpu||gpu)
-    status('Browse downloads',catalog.devices['torch-gpu']?'CPU + CUDA':downloads?'CPU':tools.environment?'Check failed':'Optional setup',downloads)
+    analysisChecks(downloads)
+    status('Local ONNX support',[cpu?'CPU':'',gpu?'GPU':''].filter(Boolean).join(' + ')||'Not installed',cpu||gpu)
+    status('Separator',catalog.devices['torch-gpu']?'CPU + CUDA':downloads?'CPU':tools.environment?'Check failed':'Not installed',downloads)
     el('separatorGuide').hidden=downloads
     text('separatorTitle',tools.environment?'Repair separator setup':'Set up model downloads')
-    el('getUv').hidden=tools.uv
-    el('runtimeOptions').hidden=!tools.uv||!tools.powershell||!tools.script
+    const plan=separatorPlan(tools,catalog.available.length)
+    el('getUv').hidden=plan.step!=='uv'
+    el('runtimeOptions').hidden=plan.step!=='install'
     runtimeDevice.value=tools.nvidia?'cuda':'cpu'
-    text('toolHint',!tools.script?'Setup-Separator.ps1 is missing. Restore it from the StemLab source folder.':
-      !tools.powershell?'Windows PowerShell is required to run setup.':
-      !tools.uv?'Install the uv package manager, then restart StemLab to detect it.':
-      tools.environment?'The existing environment failed its check. Run setup again or refresh after a manual repair.':
-      'Install audio-separator once to use the '+catalog.available.length+' models in Browse.')
-    text('runtimeHelp',cpu&&gpu?'CPU and GPU are available. You only need one GPU provider.':
+    text('toolHint',plan.hint)
+    text('runtimeHelp',gpu&&!cpu?'GPU processing is available. CPU support is optional.':cpu&&gpu?'CPU and GPU are available. You only need one GPU provider.':
       !cpu?'CPU support is missing. Follow the installation steps below.':
       'CPU is available. For GPU acceleration, install DirectML or configure CUDA.')
     ;(el('instructions') as HTMLDetailsElement).open=!cpu&&!gpu
-    text('availability',catalog.missing.length?
-      'Missing ONNX files for '+catalog.missing.join(', '):
-      'Both supported ONNX files are installed.')
+    el('availability').hidden=!catalog.missing.length
+    text('availability','Optional models you can add here include '+catalog.missing.join(', ')+'.')
     const guide=el('installGuide') as HTMLDetailsElement
     guide.open=false
   }
@@ -350,8 +390,10 @@ function bindModels(){
       lastMemory=0
     }catch(e){
       refresh.disabled=add.disabled=false
-      text('modelWarning',String(e))
-      if(action==='install')text('downloadHint',String(e))
+      const reason=feedback(e)
+      text('modelWarning',({refresh:'Could not check models. Try Refresh.',load:'Could not load the model.',unload:'Could not stop the model.',install:'Could not download the model.'})[action]+' '+reason)
+      el('modelWarning').scrollIntoView({block:'nearest'})
+      if(action==='install')text('downloadHint',reason)
       text('loadStatus','Unavailable')
     }finally{
       updating=false
@@ -385,9 +427,16 @@ function bindModels(){
     change('refresh')
   }
   el('models').onclick=()=>selectSource(-1)
-  el('firstModels').onclick=()=>{
+  el('manageSetup').onclick=el('firstModels').onclick=()=>{
+    if(busy||separating||updating&&!installing){
+      if((el('preferences') as HTMLDialogElement).open)text('prefError','Wait for the current operation to finish, then open model setup.')
+      return
+    }
     selectSource(-1)
-    if(dialog.open)view('setupView')
+    if(dialog.open){
+      view('setupView')
+      dialog.querySelector<HTMLButtonElement>('[data-view="setupView"]')!.focus()
+    }
   }
   cancel.onclick=()=>{cancelling=true;cancel.disabled=true;text('jobInfo','Cancelling...')}
   start.onclick=async()=>{

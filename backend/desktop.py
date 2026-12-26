@@ -416,7 +416,9 @@ class Bridge:
             self._models.folder(remove=index)
 
     def model_link(self, key):
-        links = dict(uv="https://docs.astral.sh/uv/getting-started/installation/",
+        links = dict(large="https://huggingface.co/MuScriptor/muscriptor-large",
+                     medium="https://huggingface.co/MuScriptor/muscriptor-medium",
+                     uv="https://docs.astral.sh/uv/getting-started/installation/",
                      roformer="https://huggingface.co/Blakus/bs_roformer_sw_6stem",
                      mega="https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21",
                      runtime="https://onnxruntime.ai/docs/install/",

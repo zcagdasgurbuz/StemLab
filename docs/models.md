@@ -13,6 +13,12 @@ Loaded means session initialization completed. The first inference can allocate 
 
 Additional directories are saved in model-folders.json in the library. Removing an entry stops scanning that location. Files remain in place. Unload before editing the list.
 
+## Checking your setup
+
+Open **Settings > Models > Check setup and manage models** or **Models > Setup**. Mixing and audio export work without model downloads. Local ONNX support and the separator are independent. A CPU is enough for either. A missing GPU provider does not prevent CPU processing.
+
+Expand **Beat, chord and note analysis** to check installed files and find setup commands. These tools use the separator environment, but you do not need to download a separation model. Expand **Local ONNX models and devices** for provider details and manual installation. Use **Refresh** after adding files.
+
 ## Optional audio-separator worker
 
 Open **Models > Setup**. If Browse downloads show CPU or CPU + CUDA, skip installation. Otherwise, install [uv](https://docs.astral.sh/uv/) if prompted and restart StemLab. Choose CPU or NVIDIA GPU and click **Install separator**. Leave the app running while it downloads packages. Setup verifies the environment before enabling model downloads. If setup fails, check `Cache/separator-setup.log` and select Refresh after fixing the problem.

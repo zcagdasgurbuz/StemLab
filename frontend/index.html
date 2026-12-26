@@ -89,16 +89,16 @@
   <div class="preferences">
    <div id="audioPrefs">
    <label for="outputDevice">Output device</label>
-   <select id="outputDevice" disabled></select>
+   <select id="outputDevice" aria-describedby="outputNote hint" disabled></select>
    <small id="outputNote" role="status"></small>
    <label for="buffer">Buffer size</label>
-  <select id="buffer" aria-label="Output buffer in frames">
+  <select id="buffer" aria-describedby="hint latency" aria-label="Output buffer in frames">
    <option value="512">512 frames</option>
    <option value="1024" selected>1024 frames</option>
    <option value="2048">2048 frames</option>
   </select>
 
-   <small id="hint">Larger buffers can reduce pops.</small>
+   <small id="hint">Start with 1024 frames. Try 2048 for pops or 512 for less delay.</small>
    <small id="latency"></small>
    </div>
    <div id="projectPrefs" hidden>
@@ -108,14 +108,19 @@
    <small>Used for new projects, copies and imports. Existing projects stay where they are.</small>
    </div>
    <div id="modelPrefs" hidden>
+   <section class="settingsFeature">
+    <b>Optional models</b>
+    <small>Mix, edit and export audio without extra downloads. Add models for stem separation or more detailed music analysis.</small>
+    <button id="manageSetup" aria-haspopup="dialog">Check setup and manage models</button>
+   </section>
    <label for="idle">Unload idle model after</label>
-   <select id="idle">
+   <select id="idle" aria-describedby="idleHelp">
      <option value="1">1 minute</option><option value="5">5 minutes</option>
      <option value="10">10 minutes</option><option value="15">15 minutes</option>
      <option value="30">30 minutes</option><option value="60">1 hour</option>
      <option value="0">Never</option>
    </select>
-   <small>Free up memory when a model is idle. Processing always finishes before the model unloads.</small>
+   <small id="idleHelp">Free up memory when a model is idle. Processing always finishes before the model unloads.</small>
    </div>
    <small id="prefError" role="alert"></small>
   </div>
@@ -133,6 +138,7 @@
     <button data-view="foldersView">Folders</button>
     <button data-view="setupView">Setup</button>
   </div>
+  <small id="modelWarning" role="alert"></small>
   <div id="scanStatus" role="status" hidden><progress></progress> Checking models and devices...</div>
   <div id="libraryView">
   <div id="modelWelcome" class="setupCard" hidden><b>Start separating tracks</b><p id="welcomeHint"></p><button id="welcomeSetup">Set up models</button></div>
@@ -180,10 +186,12 @@
   </div>
   <div id="setupView" hidden>
     <section class="setupCard">
-      <b id="setupSummary"></b>
+      <b id="setupSummary" role="status"></b>
       <p id="setupNext"></p>
       <div class="line"><button id="setupInstalled">Installed models</button><button id="setupBrowse">Browse models</button><button id="setupFolders">Model folders</button></div>
     </section>
+    <h3>Optional components</h3>
+    <p>Mixing, audio export and basic analysis work without these downloads.</p>
     <div id="checks"></div>
     <section id="separatorGuide" class="setupCard">
       <b id="separatorTitle">Set up model downloads</b>
@@ -195,11 +203,30 @@
         <p>Downloads Python packages into StemLab's separate environment. CUDA can require several GB. Keep StemLab open until setup finishes.</p>
         <button id="installRuntime">Install separator</button>
       </div>
-      <progress id="runtimeMeter" hidden></progress>
+      <progress id="runtimeMeter" aria-label="Installing separator" hidden></progress>
     </section>
     <p id="runtimeStatus" role="status"></p>
     <button data-link="setup-log" id="setupLog" hidden>Open setup log</button>
-    <details><summary>ONNX device details</summary><div id="providerChecks"></div>
+    <details id="analysisSetup" class="setupGroup">
+      <summary>Beat, chord and note analysis</summary>
+      <p id="analysisPrereq"></p>
+      <div id="analysisChecks" role="status"></div>
+      <details id="analysisSteps">
+        <summary>Installation steps</summary>
+        <p>Run only the commands you need in PowerShell from the StemLab folder. Restart StemLab after installation.</p>
+        <b>Beats and chords</b>
+        <pre>.\Cache\separator-env\Scripts\python.exe backend\analysis_models.py</pre>
+        <b>Vocals and drums</b>
+        <pre>.\Setup-Specialists.ps1</pre>
+        <b>Instrument notes</b>
+        <pre>.\Setup-MuScriptor.ps1</pre>
+        <p>Choose one MuScriptor size. Accept its terms and download model.safetensors and config.json together into Downloads\muscriptor-large or Downloads\muscriptor-medium.</p>
+        <div class="line"><button data-link="large">MuScriptor Large</button><button data-link="medium">MuScriptor Medium</button></div>
+      </details>
+    </details>
+    <details id="onnxSetup" class="setupGroup">
+      <summary>Local ONNX models and devices</summary>
+      <details><summary>Device details</summary><div id="providerChecks"></div>
       <p id="runtimeHelp"></p>
     </details>
     <details id="instructions">
@@ -223,8 +250,8 @@
       <button data-link="folder">Open local models folder</button>
       <p>Click Refresh, then choose a model and device in Installed. Load model verifies the checksum.</p>
     </details>
+    </details>
   </div>
-  <small id="modelWarning" role="alert"></small>
 </dialog>
 <dialog id="library" aria-labelledby="libraryHeading">
  <div class="line"><strong id="libraryHeading">Open project</strong><span class="space"></span><button id="openFolder">Open folder&hellip;</button><button id="dismiss">Close</button></div>

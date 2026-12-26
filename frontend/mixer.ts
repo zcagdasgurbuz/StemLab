@@ -69,7 +69,10 @@ const colors = ['#a4adc1','#71e1bb','#ba9cfb','#f1b476','#83c9ff','#f58ea7']
 let api:Bridge, session:Session, mix:Setting[], playing=false, busy=false
 let queue = Promise.resolve(), revision=0
 const text = (id:string, value:string) => {el(id).textContent=value}
-function error(e:unknown){text('message',String(e).slice(0,160))}
+function feedback(e:unknown){
+  return String(e).replace(/^(?:Error:\s*)?(?:\w+(?:Error|Exception):\s*)?/, '').trim() || 'Unexpected error. Try again.'
+}
+function error(e:unknown){text('message',feedback(e).slice(0,160))}
 function command(action:()=>Promise<void>){
   queue=queue.then(action).catch(error)
 }
@@ -193,7 +196,7 @@ function state(s:State){
   buffer.disabled=playing
   const output=el('outputDevice') as HTMLSelectElement
   output.disabled=playing||output.dataset.ready!=='yes'
-  text('hint',playing?'Pause playback to change audio settings.':'Larger buffers can reduce pops.')
+  text('hint',playing?'Pause playback to change audio settings.':'Start with 1024 frames. Try 2048 for pops or 512 for less delay.')
   text('latency',s.latency?'Output latency · '+s.latency+' ms':'')
   text('drops',s.underruns?'Underruns '+s.underruns:'')
 }
@@ -842,12 +845,25 @@ window.addEventListener('pywebviewready',()=>{
     try{
       const result=await api.set_project_folder(reset)
       if(result)Object.assign(session,result)
-    }catch(e){text('prefError',String(e))}
+    }catch(e){text('prefError','Could not change the project folder. '+feedback(e))}
     finally{chooseHome.disabled=false;displayHome()}
   }
   chooseHome.onclick=()=>changeHome(false)
   resetHome.onclick=()=>changeHome(true)
   const prefTabs=document.querySelectorAll<HTMLButtonElement>('#settingsTabs button')
+  for(const group of ['settingsTabs','modelTabs','projectTabs']){
+    const buttons=Array.from(el(group).querySelectorAll('button'))
+    el(group).onkeydown=e=>{
+      const i=buttons.indexOf(e.target as HTMLButtonElement)
+      if(i<0||e.ctrlKey||e.altKey||e.metaKey)return
+      const next=({ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:buttons.length-1} as Record<string,number>)[e.key]
+      if(next===undefined)return
+      e.preventDefault()
+      const target=buttons[(next+buttons.length)%buttons.length]
+      target.click()
+      target.focus()
+    }
+  }
   for(const tab of prefTabs)tab.onclick=()=>{
     for(const button of prefTabs){
       button.setAttribute('aria-pressed',String(button===tab))
@@ -863,6 +879,7 @@ window.addEventListener('pywebviewready',()=>{
     output.disabled=true
     output.replaceChildren(new Option('Checking devices...',''))
     prefs.showModal()
+    prefs.scrollTop=0
     command(async()=>{
       try{
         const devices=await api.audio_outputs()
@@ -878,7 +895,11 @@ window.addEventListener('pywebviewready',()=>{
         output.dataset.ready='yes'
         output.disabled=playing
         outputNote()
-      }catch(e){output.replaceChildren(new Option('Devices unavailable',''));text('prefError',String(e))}
+      }catch(e){
+        output.replaceChildren(new Option('Devices unavailable',''))
+        el('outputNote').classList.add('warning')
+        text('outputNote','Could not list audio devices. '+feedback(e)+' Reopen Settings to retry.')
+      }
     })
   }
   output.onchange=()=>{
@@ -892,7 +913,7 @@ window.addEventListener('pywebviewready',()=>{
         text('prefError','')
         text('latency','')
         text('drops','')
-      }catch(e){output.value=savedOutput;text('prefError',String(e))}
+      }catch(e){output.value=savedOutput;text('prefError','Could not switch output. '+feedback(e))}
       finally{output.dataset.ready='yes';output.disabled=playing;outputNote()}
     })
   }
@@ -907,13 +928,13 @@ window.addEventListener('pywebviewready',()=>{
         text('prefError','')
       }catch(e){
         idle.value=String(session.idle)
-        text('prefError',String(e))
+        text('prefError','Could not save the idle timer. '+feedback(e))
       }finally{idle.disabled=false}
     })
   }
   buffer.onchange=()=>{
     const selected=buffer.value
-    buffer.blur()
+    text('prefError','')
     command(async()=>{
       try{
         await api.set_buffer(Number(selected))
@@ -921,7 +942,7 @@ window.addEventListener('pywebviewready',()=>{
         session.buffer=Number(selected)
         text('latency','')
         text('drops','')
-      }catch(e){buffer.value=previousSize;text('prefError',String(e))}
+      }catch(e){buffer.value=previousSize;text('prefError','Could not change the buffer. '+feedback(e))}
     })
   }
   const dialog=el('create') as HTMLDialogElement

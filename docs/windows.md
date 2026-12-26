@@ -35,3 +35,17 @@ After changing requirements, regenerate the Windows dependency lock and review i
 ```
 
 The uv executable hash and expected Python version are pinned in `tools/build_windows.py`. Update those pins deliberately when changing toolchains. Add new runtime modules to the allowlist in that script.
+
+## GitHub Actions
+
+Pull requests targeting `main`, pushes to `main` and manual runs of **Actions > Windows build > Run workflow** run both test suites and build the ZIP on Windows. Open a successful run and download **StemLab-windows-x64** under **Artifacts** within 14 days. Extract the outer download to find the app ZIP and checksum. These runs never publish a release.
+
+To publish, commit the desired version in `tools/VERSION` (for example `0.1.0-alpha`), push to main and check the resulting build on a clean machine. From that exact commit, run the following in PowerShell only when ready to publish.
+
+```powershell
+$tag = "v" + (Get-Content -Raw tools/VERSION).Trim()
+git tag $tag
+if ($LASTEXITCODE -eq 0) { git push origin "refs/tags/$tag" }
+```
+
+A matching version tag triggers a fresh build. A separate job verifies the downloaded checksum and publishes the ZIP and checksum with generated release notes. Versions with a hyphen are marked as prereleases. The workflow rejects mismatched tags and never replaces an existing release. If a build fails, inspect the Actions log before retrying.

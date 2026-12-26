@@ -3,6 +3,7 @@ from argparse import ArgumentParser
 from hashlib import file_digest
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,10 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 UV = ROOT / "Cache/separator-packages/bin/uv.exe"
 DIST = ROOT / "dist"
-NAME = "StemLab-0.1.0-alpha-windows-x64"
+VERSION = (ROOT / "tools/VERSION").read_text(encoding="ascii").strip()
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9]+(?:\.[a-zA-Z0-9]+)*)?", VERSION):
+    raise ValueError("Invalid release version in tools/VERSION")
+NAME = f"StemLab-{VERSION}-windows-x64"
 
 
 def digest(path):
@@ -68,7 +72,8 @@ def assemble(app, offline):
         copy(ROOT / name, app / name)
     copy(ROOT / "tools/portable_check.py", app / "backend/portable_check.py")
     copy(ROOT / "tools/windows.lock", app / "runtime/windows.lock")
-    copy(ROOT / "tools/START-HERE.txt", app / "START-HERE.txt")
+    instructions = (ROOT / "tools/START-HERE.txt").read_text(encoding="utf8")
+    (app / "START-HERE.txt").write_text(instructions.replace("@VERSION@", VERSION), encoding="utf8")
     compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([compiler, "/nologo", "/target:winexe", "/define:PORTABLE", "/optimize+",
                     "/reference:System.Windows.Forms.dll", f"/win32icon:{app / 'frontend/StemLab.ico'}",
@@ -112,7 +117,7 @@ def main():
             verify(Path(outside) / "StemLab")
         target = archive.replace(DIST / archive.name)
         checksum = digest(target)
-        target.with_suffix(".zip.sha256").write_text(f"{checksum}  {target.name}\n", encoding="ascii")
+        target.with_suffix(".zip.sha256").write_text(f"{checksum}  {target.name}\n", encoding="ascii", newline="\n")
         print(target, target.stat().st_size, checksum)
 
 

@@ -1,4 +1,4 @@
-StemLab 0.1.0 Alpha | Windows x64
+StemLab @VERSION@ | Windows x64
 
 1. Extract the entire ZIP to a short, writable path such as C:\AudioApps.
 2. Open StemLab.exe. The app needs Microsoft Edge WebView2 Runtime.

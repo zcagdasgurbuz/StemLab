@@ -1,0 +1,100 @@
+name: Windows build
+
+"on":
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}\Cache\python
+      UV_CACHE_DIR: ${{ github.workspace }}\Cache\uv
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $version = (Get-Content -Raw tools/VERSION).Trim()
+          if ($env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected tag v$version from tools/VERSION. Check the tagged commit."
+          }
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: Prepare managed Python and install locked dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install --no-deps --target Cache\separator-packages uv==0.14.0
+          $uv = ".\Cache\separator-packages\bin\uv.exe"
+          if ((Get-FileHash $uv).Hash -ne '6f6a56ca3972fb9cee588969bb47ae8578c8a19e484eb3cb6bea3aeaca8f4646') {
+            throw "Unexpected uv executable"
+          }
+          & $uv venv --managed-python --python 3.12.16 Cache\desktop-env
+          & $uv pip install --python Cache\desktop-env\Scripts\python.exe --require-hashes -r tools/windows.lock
+
+      - name: Backend tests
+        run: .\Cache\desktop-env\Scripts\python.exe -m unittest discover -s backend/tests
+      - name: Interface tests
+        run: node --test frontend/tests/*.test.mjs
+      - name: Package and test the extracted application
+        run: .\Cache\desktop-env\Scripts\python.exe tools/build_windows.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: StemLab-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: StemLab-windows-x64
+      - name: Verify the downloaded ZIP
+        shell: pwsh
+        run: |
+          $archive = "StemLab-$($env:GITHUB_REF_NAME.Substring(1))-windows-x64.zip"
+          $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ((Get-Content -Raw "$archive.sha256").Trim() -cne "$hash  $archive") {
+            throw "Release checksum mismatch"
+          }
+      - name: Create release with ZIP and checksum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $archive = "StemLab-$version-windows-x64.zip"
+          $flags = @('--verify-tag', '--generate-notes', '--title', "StemLab $version")
+          if ($version.Contains('-')) { $flags += '--prerelease' }
+          gh release create $tag --repo $env:GITHUB_REPOSITORY @flags $archive "$archive.sha256"

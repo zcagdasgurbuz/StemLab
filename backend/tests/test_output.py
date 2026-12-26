@@ -76,6 +76,35 @@ class OutputTests(unittest.TestCase):
             finally:
                 lib.close()
 
+    def test_pause_end_and_replay_release_device(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"):
+            api = desktop.Bridge(Mock(root=Path(folder)))
+            api._mixer.load([desktop.Track("test", np.ones((1024, 2), dtype="float32"), [])],
+                            [dict(gain=0, pan=0, mute=False, solo=False)])
+            block = np.zeros((512, 2), dtype="float32")
+            with patch.object(desktop, "start_output") as start:
+                first, second = Mock(latency=.05), Mock(latency=.05)
+                start.side_effect = [first, second]
+                api.transport(True, 0)
+                callback = start.call_args.args[0]
+                callback(block, 512)
+                self.assertTrue(api.status()["playing"])
+                first.close.assert_not_called()
+                with patch.object(api._silent, "wait", side_effect=lambda _: callback(block, 512)):
+                    paused = api.transport(False, None)
+                self.assertEqual(paused["frame"], 512)
+                self.assertEqual(block[-1, 0], 0)
+                first.stop.assert_called_once()
+                first.close.assert_called_once()
+                api.transport(True, None)
+                callback(block, 512)
+                self.assertFalse(api.status()["playing"])
+                self.assertIsNone(api.status()["latency"])
+                second.stop.assert_called_once()
+                second.close.assert_called_once()
+                self.assertEqual(start.call_count, 2)
+
     def test_preferences_and_pause_guard(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"):
             lib = desktop.Library(Path(folder)/"lib")

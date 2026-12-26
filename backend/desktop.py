@@ -5,7 +5,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -43,6 +43,7 @@ class Bridge:
         self._allow_close = False
         self._mixer = Mixer()
         self._stream = None
+        self._silent = Event()
         self._prefs = library.root / "preferences.json"
         try:
             prefs = json.loads(self._prefs.read_text(encoding="utf8"))
@@ -158,9 +159,7 @@ class Bridge:
         self._preferences(key is None, self._frames)
         if key is None and self._stream:
             self._mixer.transport(False)
-            self._stream.stop()
-            self._stream.close()
-            self._stream = None
+            self._release_output()
             self._mixer = Mixer()
         self._mixer.load(tracks, settings, preserve=editing, master_db=lib.master_gain(key))
         self._key, self._ids = key, [r["id"] for r in rows]
@@ -529,10 +528,25 @@ class Bridge:
             self._reset_output()
             self._preferences(self._closed, self._frames, output=name)
 
+    def _render_output(self, *args):
+        self._mixer.render(*args)
+        if not self._mixer.playing and self._mixer.previous is None:
+            self._silent.set()
+
+    def _release_output(self):
+        stream, self._stream = self._stream, None
+        if stream is not None:
+            # Allow the mixer to render its pause fade before draining PortAudio.
+            # A disconnected device may never call back.
+            self._silent.clear()
+            self._silent.wait(0.04 + 2 * self._frames / RATE)
+            try:
+                stream.stop()
+            finally:
+                stream.close()
+
     def _reset_output(self):
-        if self._stream:
-            self._stream.close()
-            self._stream = None
+        self._release_output()
         self._mixer.underruns = 0
 
     def set_buffer(self, frames):
@@ -547,12 +561,23 @@ class Bridge:
     def transport(self, playing, frame, count_in=None):
         with self._commands:
             if playing and self._stream is None:
-                self._stream = start_output(self._mixer.render, self._frames, self._output)
-            self._mixer.transport(playing, frame, count_in)
-            return self.status()
+                self._stream = start_output(self._render_output, self._frames, self._output)
+            try:
+                self._mixer.transport(playing, frame, count_in)
+            except Exception:
+                if not self._mixer.playing:
+                    self._release_output()
+                raise
+            return self._status()
 
     def status(self):
+        with self._commands:
+            return self._status()
+
+    def _status(self):
         state = self._mixer.status()
+        if not state["playing"] and self._stream is not None:
+            self._release_output()
         state.update(self._histories[self._key].labels())
         stream = self._stream
         state["latency"] = round(1000*stream.latency) if stream else None

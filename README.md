@@ -13,7 +13,8 @@
   <a href="#getting-started">Get started</a> ·
   <a href="docs/models.md">Model setup</a> ·
   <a href="docs/user-guide.md">User guide</a> ·
-  <a href="#contributing">Contribute</a>
+  <a href="#contributing">Contribute</a> &middot;
+  <a href="#license">MIT license</a>
 </p>
 
 ![StemLab mixer showing a muted full mix, four instrument and vocal stems, and a chord timeline](docs/images/mixer.png)
@@ -85,3 +86,11 @@ node --test frontend/tests/*.test.mjs
 ```
 
 Please keep personal projects, recordings, model weights, and generated exports out of pull requests.
+
+## Acknowledgments
+
+Special thanks to [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui), Anjok07 and the UVR developers, [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator), and the researchers and maintainers behind the separation and transcription models. See [project credits and third-party notices](ACKNOWLEDGMENTS.md).
+
+## License
+
+StemLab's original code and documentation are available under the [MIT License](LICENSE). Third-party libraries and models retain their own licenses. Some optional model weights are restricted to noncommercial use. Check the [model terms](ACKNOWLEDGMENTS.md#analysis-and-transcription) before using them.

@@ -93,7 +93,8 @@ details[open]>summary:after{transform:rotate(45deg)}
 #preferences .settingsFeature button{color:var(--mint);background:#203831;border-color:#3e665a}
 :is(#preferences,#modelPanel) button{max-width:100%;min-height:34px;height:auto;white-space:normal;padding-block:7px;overflow-wrap:anywhere}
 #preferences .line{flex-wrap:wrap}
-#preferences #defaultHome{padding:10px 12px;border-radius:7px;background:#11161c}
+#preferences label[for="chooseExport"]{display:block;margin-top:22px}
+#preferences :is(#defaultHome,#defaultExport){padding:10px 12px;border-radius:7px;background:#11161c}
 #preferences #latency{color:var(--mint);font-variant-numeric:tabular-nums}
 #preferences #hint{color:#c6d1dc}
 #prefError:not(:empty),#modelWarning:not(:empty){padding:10px 12px;background:#352724;border-left:3px solid #ffb29e;border-radius:5px;line-height:1.5}
@@ -104,7 +105,7 @@ details[open]>summary:after{transform:rotate(45deg)}
 #preferences select{height:38px}
 #prefError{color:#ffac98;user-select:text}
 #preferences label{display:block;margin-top:12px}
-#defaultHome{margin:6px 0 10px;overflow-wrap:anywhere;user-select:text;line-height:1.5;color:var(--mint)}
+:is(#defaultHome,#defaultExport){margin:6px 0 10px;overflow-wrap:anywhere;user-select:text;line-height:1.5;color:var(--mint)}
 #preferences small:empty{display:none}
 #preferences small{overflow-wrap:anywhere}
 #preferences select:disabled{opacity:.7}

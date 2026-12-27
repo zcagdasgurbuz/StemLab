@@ -71,6 +71,8 @@ To collect audio from different stems into one track, select two or more tracks,
 
 Choose **Merge** with two or more tracks selected. StemLab renders a muted 32-bit float WAV track, leaving the original tracks unchanged. Select **Apply track gain and pan** to bake in those controls. A merged track can be separated again.
 
+Choose **Settings > Projects > Default export folder** to set the starting location for audio, Guitar Pro and project exports. StemLab initially uses your last audio export folder if available. **Restore default** uses Documents, or your home folder if Documents is unavailable. A one-time destination change leaves this setting intact.
+
 **Export** opens the Windows folder picker after choosing one of three modes.
 
 - One file per selected track uses the track names.

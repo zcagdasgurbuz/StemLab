@@ -30,6 +30,19 @@ class SeparatorTests(unittest.TestCase):
             catalog.setup_runtime("cpu")
         run.assert_not_called()
 
+    def test_mdx_cuda_requires_both_runtimes(self):
+        devices = ["torch-gpu", "torch-cpu"]
+        for key, spec in catalog.MODELS.items():
+            offered = catalog.entry(key, devices, onnx_cuda=True)["devices"]
+            if spec["architecture"] == "MDX-Net":
+                self.assertEqual(offered, ["cuda", "torch-cpu"])
+                self.assertEqual(catalog.entry(key, devices)["devices"], ["torch-cpu"])
+                self.assertEqual(catalog.entry(key, ["torch-cpu"], True)["devices"], ["torch-cpu"])
+            else:
+                self.assertEqual(offered, devices)
+        self.assertIn("--onnx-cuda", catalog.command("sep.inst", "cuda"))
+        self.assertNotIn("--onnx-cuda", catalog.command("sep.inst", "torch-cpu"))
+
     def test_catalog(self):
         for key, spec in catalog.MODELS.items():
             item = catalog.entry(key, ["torch-gpu", "torch-cpu"])

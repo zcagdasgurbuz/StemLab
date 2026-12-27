@@ -44,7 +44,12 @@ test('Mega 53 explains DirectML speed and only recommends available devices',()=
 test('Browse devices and built-in processing have distinct guidance',()=>{
   const m={devices:['torch-cpu','torch-gpu']}
   assert.match(hint(m,'torch-gpu',true),/PyTorch CUDA/)
-  assert.match(hint({architecture:'MDX-Net',devices:['torch-cpu']},'torch-cpu',true),/CPU only/)
+  const mdx={architecture:'MDX-Net',devices:['torch-cpu']}
+  assert.match(hint(mdx,'torch-cpu',true),/ONNX CUDA.*Setup/)
+  assert.match(hint(mdx,'torch-cpu',false),/CPU without/)
+  mdx.devices.unshift('cuda')
+  assert.match(hint(mdx,'torch-cpu',true),/GPU .* CUDA/)
+  assert.match(hint(mdx,'cuda',true),/ONNX CUDA/)
   assert.match(hint(m,'local',false),/without a model download/)
   assert.match(hint(m,'',false),/Setup/)
   assert.equal(hint(undefined,'',false),'')

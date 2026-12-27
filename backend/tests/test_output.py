@@ -46,6 +46,44 @@ class OutputTests(unittest.TestCase):
             output.start_output(None, name="Monitor")
         self.sd.OutputStream.assert_called_once()
 
+    def test_export_folder_is_shared_and_stable(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"):
+            root = Path(folder).resolve()
+            lib = desktop.Library(root / "lib")
+            try:
+                api = desktop.Bridge(lib)
+                default = api._export_settings()
+                custom = root / "My exports"
+                custom.mkdir()
+                api._window = Mock()
+                api._window.create_file_dialog.return_value = (str(custom),)
+                saved = api.set_export_folder()
+                self.assertEqual(saved, dict(exportHome=str(custom), customExport=True))
+                api = desktop.Bridge(lib)
+                api._window = Mock()
+                dialog = api._window.create_file_dialog
+                dialog.return_value = None
+                self.assertIsNone(api.set_export_folder())
+                self.assertEqual(api._lists()["exportHome"], str(custom))
+                api.export_tab({})
+                api.project_folder("project")
+                dialog.side_effect = [str(root), None, None]
+                with patch.object(api, "_selection", return_value=([], {})), patch.object(desktop, "export") as write:
+                    for _ in range(2):
+                        api.export_audio("project", [], "mix", "wav", "FLOAT", False, "Mix")
+                    self.assertEqual(write.call_args.args[0], root)
+                    write.assert_called_once()
+                self.assertEqual([c.kwargs["directory"] for c in dialog.call_args_list], [str(custom)] * 5)
+                api.project_folder()
+                self.assertNotIn("directory", dialog.call_args.kwargs)
+                custom.rmdir()
+                self.assertEqual(api._export_settings(), default)
+                custom.mkdir()
+                self.assertEqual(api.set_export_folder(True), default)
+                self.assertEqual(desktop.Bridge(lib)._export_settings(), default)
+            finally:
+                lib.close()
+
     def test_project_folder_preference(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"):
             root = Path(folder) / "lib"

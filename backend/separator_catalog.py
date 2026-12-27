@@ -16,6 +16,8 @@ DATA = "https://raw.githubusercontent.com/TRvlvr/application_data/main/"
 
 
 def command(key, action):
+    if action == "cuda":
+        return [*cuda_command(WORKER.name), key, action]
     return [str(PYTHON), "-X", "utf8", str(WORKER), key, action]
 
 
@@ -85,10 +87,14 @@ def setup_runtime(device):
         raise RuntimeError(f"Installation failed. Check {log} for details.")
 
 
-def entry(key, devices):
+def entry(key, devices, onnx_cuda=False):
     spec = MODELS[key]
     paths = [FOLDER / name for name in spec["files"]]
-    allowed = [d for d in devices if not (spec["architecture"] == "MDX-Net" and d == "torch-gpu")]
+    allowed = list(devices)
+    if spec["architecture"] == "MDX-Net":
+        allowed = ["torch-cpu"] if "torch-cpu" in devices else []
+        if onnx_cuda and "torch-gpu" in devices:
+            allowed.insert(0, "cuda")
     return dict(**spec, id=key, source="audio-separator", engine="audio-separator",
                 location=str(paths[0]), devices=allowed, params={}, channels=2, rate=44100,
                 defaults=spec["stems"][:1] if spec["category"] == "Restoration" else spec["stems"],

@@ -34,7 +34,9 @@ function deviceHint(item:Catalog['models'][number]|undefined,device:string,nvidi
   if(device==='local')return 'Runs on CPU without a model download.'
   if(device==='torch-gpu')return 'PyTorch CUDA uses your NVIDIA GPU for this Browse model.'
   if(device==='torch-cpu'){
-    if(item.architecture==='MDX-Net')return 'This Browse model runs on CPU only in StemLab.'
+    if(item.architecture==='MDX-Net')return item.devices.includes('cuda')?
+      'Choose GPU · CUDA for faster MDX-Net separation, or keep CPU to free GPU memory.':
+      nvidia?'For GPU processing, check NVIDIA separator and ONNX CUDA in Models > Setup.':'MDX-Net runs on CPU without an NVIDIA GPU.'
     return item.devices.includes('torch-gpu')?'Choose PyTorch CUDA for NVIDIA acceleration, or keep CPU to free GPU memory.':'CPU works without a dedicated GPU.'
   }
   if(device==='cuda')return 'Recommended for NVIDIA. This local model uses ONNX CUDA.'

@@ -153,6 +153,10 @@ class ModelManager:
         folders = [self.app_models, *self.extra] if self.app_models else self.extra
         return discover(self.local, extra=folders)
 
+    def _separator_entry(self, key):
+        ready = "cuda" in (self.choices or {}) and sep.cuda_installed()
+        return sep.entry(key, self.separator_devices or {}, onnx_cuda=ready)
+
     def catalog(self, refresh=False):
         items, warnings = self._discover()
         if not self.worker or not self.checks:
@@ -176,7 +180,7 @@ class ModelManager:
         devices.update(self.separator_devices)
         available = []
         for key in sep.MODELS:
-            item = sep.entry(key, self.separator_devices)
+            item = self._separator_entry(key)
             if key in self.damaged:
                 item["size"] = 0
             if item["size"]:
@@ -207,7 +211,7 @@ class ModelManager:
             if self.closed or self.worker or self.setting_up:
                 raise RuntimeError("Unload the current model first.")
             if key in sep.MODELS:
-                item = sep.entry(key, self.separator_devices or {})
+                item = self._separator_entry(key)
                 if not item["size"] or device not in item["devices"]:
                     raise ValueError("Refresh and choose an installed model and device.")
                 self.item = item

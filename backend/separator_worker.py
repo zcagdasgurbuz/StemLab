@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from separator_catalog import MODELS, FOLDER, install, verify
 
 
@@ -38,9 +39,32 @@ def load(spec, device):
 
     model = LocalSeparator(model_file_dir=str(FOLDER), output_dir=str(FOLDER),
                            log_level=logging.ERROR, use_soundfile=True, normalization_threshold=1.0)
-    if model.torch_device.type != ("cuda" if device == "torch-gpu" else "cpu"):
+    if model.torch_device.type != ("cuda" if device in ("torch-gpu", "cuda") else "cpu"):
         raise RuntimeError("Selected device unavailable. Check the separator environment.")
-    model.load_model(next(iter(spec["files"])))
+    filename = next(iter(spec["files"]))
+    if device == "cuda":
+        # audio-separator hides its ORT session inside a closure and only
+        # logs a warning on CPU fallback. Verify it during model creation.
+        from unittest.mock import patch
+        import onnxruntime as ort
+        create = ort.InferenceSession
+        verified = False
+
+        def checked_session(*args, **kwargs):
+            nonlocal verified
+            session = create(*args, **kwargs)
+            if session.get_providers()[:1] != ["CUDAExecutionProvider"]:
+                raise RuntimeError("MDX-Net could not activate ONNX CUDA. Choose CPU or check Setup.")
+            session.disable_fallback()
+            verified = True
+            return session
+
+        with patch.object(ort, "InferenceSession", checked_session):
+            model.load_model(filename)
+        if not verified:
+            raise RuntimeError("No MDX-Net CUDA session was created. Choose CPU.")
+    else:
+        model.load_model(filename)
     return model
 
 
@@ -87,6 +111,10 @@ def main(key, action):
 if __name__ == "__main__":
     sys.stdout = sys.stderr
     try:
+        if sys.argv[1:2] == ["--onnx-cuda"]:
+            from model_worker import enable_cuda
+            enable_cuda()
+            del sys.argv[1]
         main(*sys.argv[1:])
     except Exception as exc:
         send(error=str(exc) or type(exc).__name__)

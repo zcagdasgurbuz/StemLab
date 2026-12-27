@@ -1,6 +1,6 @@
 type Setting = { mute:boolean, solo:boolean, gain:number, pan:number }
 type Project = {id:string,name:string,path:string,audioBytes?:number,hiddenRecent?:boolean}
-type Lists = {home:string,customHome:boolean,warning:string,projects:Project[],trash:Project[]}
+type Lists = {home:string,customHome:boolean,exportHome:string,customExport:boolean,warning:string,projects:Project[],trash:Project[]}
 type Session = Lists & { compact:boolean, masterDb:number, analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,height?:number|null,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type CountIn = {bpm:number,meter:string,bars:number}
 type State = { countIn?:number, undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
@@ -13,6 +13,7 @@ interface Bridge {
   analyze_track(key:string,track:string,tasks:string[],overrides:Overrides,reference:boolean,neural:boolean,force:boolean,independent:boolean,instrument:string|null,variant:string):Promise<{data:AnalysisMap,cached:boolean}>
   analysis_cancel():Promise<void>
   show_folder(key:string):Promise<void>
+  set_export_folder(reset:boolean):Promise<Pick<Lists,"exportHome"|"customExport">|null>
   set_project_folder(reset:boolean):Promise<Pick<Lists,"home"|"customHome">|null>
   project_location():Promise<string|null>
   storage_report():Promise<StorageReport>
@@ -915,10 +916,25 @@ window.addEventListener('pywebviewready',()=>{
   }
   const chooseHome=el('chooseHome') as HTMLButtonElement
   const resetHome=el('resetHome') as HTMLButtonElement
+  const chooseExport=el('chooseExport') as HTMLButtonElement
+  const resetExport=el('resetExport') as HTMLButtonElement
   function displayHome(){
+    text('defaultExport',session.exportHome)
+    resetExport.disabled=!session.customExport
     text('defaultHome',session.home)
     resetHome.disabled=!session.customHome
   }
+  async function changeExport(reset:boolean){
+    chooseExport.disabled=resetExport.disabled=true
+    text('prefError','')
+    try{
+      const result=await api.set_export_folder(reset)
+      if(result)Object.assign(session,result)
+    }catch(e){text('prefError','Could not change the export folder. '+feedback(e))}
+    finally{chooseExport.disabled=false;displayHome()}
+  }
+  chooseExport.onclick=()=>changeExport(false)
+  resetExport.onclick=()=>changeExport(true)
   async function changeHome(reset:boolean){
     chooseHome.disabled=resetHome.disabled=true
     text('prefError','')

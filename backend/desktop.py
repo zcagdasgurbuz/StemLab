@@ -1,5 +1,7 @@
 """StemLab desktop entry point. Only expose mixer commands to the local page."""
 import json
+import logging
+import time
 from collections import defaultdict
 import os
 import sys
@@ -26,6 +28,29 @@ from model_manager import ModelManager, gpu_memory
 
 
 IDLE_OPTIONS = (0, 1, 5, 10, 15, 30, 60)
+
+
+def _release_split_folder(tmp):
+    # A Windows worker's file handles can outlive its launcher briefly.
+    def attempt():
+        try:
+            tmp.cleanup()
+            return True
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in (32, 33):
+                raise
+            return False
+
+    def retry():
+        for delay in (0.05, 0.15, 0.5, 1, 2, 5, 10):
+            time.sleep(delay)
+            if attempt():
+                return
+        logging.warning("Separation folder still locked after cleanup retries: %s", tmp.name)
+
+    if not attempt():
+        # Only retry this job's private folder, without blocking the next job.
+        Thread(target=retry, daemon=True).start()
 
 
 class Bridge:
@@ -93,10 +118,43 @@ class Bridge:
             self._output, self._compact = output, compact
             self._closed, self._frames, self._minutes = closed, frames, minutes
 
+    def _export_settings(self):
+        documents = Path.home() / "Documents"
+        default = documents if documents.is_dir() else Path.home()
+        try:
+            saved = Path((self._library.root / "export-folder.txt").read_text(encoding="utf8"))
+            if saved.is_absolute() and saved.is_dir():
+                return dict(exportHome=str(saved), customExport=True)
+        except (OSError, ValueError):
+            pass
+        return dict(exportHome=str(default), customExport=False)
+
+    def set_export_folder(self, reset=False):
+        pref = self._library.root / "export-folder.txt"
+        if not reset:
+            paths = self._window.create_file_dialog(webview.FileDialog.FOLDER,
+                directory=self._export_settings()["exportHome"])
+            if not paths:
+                return None
+            folder = Path(paths if isinstance(paths, str) else paths[0]).resolve(strict=True)
+            try:
+                with tempfile.TemporaryFile(dir=folder):
+                    pass
+            except OSError as exc:
+                raise ValueError("Choose a folder where you can create files.") from exc
+        with self._commands:
+            if reset:
+                pref.unlink(missing_ok=True)
+            else:
+                tmp = pref.with_suffix(".tmp")
+                tmp.write_text(str(folder), encoding="utf8")
+                tmp.replace(pref)
+            return self._export_settings()
+
     def _lists(self):
         lib = self._library
         return dict(projects=lib.projects(), trash=lib.trash(), home=str(lib.home), customHome=lib.home != lib.default_home,
-                    warning=" ".join(lib.warnings))
+                    warning=" ".join(lib.warnings), **self._export_settings())
 
     def set_project_folder(self, reset=False):
         home = self._library.default_home
@@ -203,7 +261,8 @@ class Bridge:
             raise ValueError("Invalid project action")
 
     def project_folder(self, export_key=None):
-        folders = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        options = dict(directory=self._export_settings()["exportHome"]) if export_key is not None else {}
+        folders = self._window.create_file_dialog(webview.FileDialog.FOLDER, **options)
         if not folders:
             return None
         folder = Path(folders if isinstance(folders, str) else folders[0])
@@ -304,7 +363,7 @@ class Bridge:
     def export_tab(self, score):
         selection = self._window.create_file_dialog(
             webview.FileDialog.SAVE, save_filename="Score.gp5" if "parts" in score else "Guitar.gp5",
-            file_types=("Guitar Pro 5 (*.gp5)",))
+            file_types=("Guitar Pro 5 (*.gp5)",), directory=self._export_settings()["exportHome"])
         if not selection:
             return None
         return gp5.save(selection if isinstance(selection, str) else selection[0], score)
@@ -312,22 +371,13 @@ class Bridge:
     def export_audio(self, key, ids, mode, fmt, subtype, levels, name, peak_mode=None, target_db=-1):
         with self._commands:
             tracks, settings = self._selection(key, self._ids if mode == "mix" else ids)
-            pref = self._library.root / "export-folder.txt"
-            try:
-                last = Path(pref.read_text(encoding="utf8"))
-            except OSError:
-                last = None
             folders = self._window.create_file_dialog(webview.FileDialog.FOLDER,
-                directory=str(last) if last and last.is_dir() else "")
+                directory=self._export_settings()["exportHome"])
             if not folders:
                 return None
-            folder = Path(folders[0])
+            folder = Path(folders if isinstance(folders, str) else folders[0])
             paths = export(folder, tracks, settings, mode, subtype, levels, name, fmt, peak_mode, target_db,
                            master_db=self._mixer.master_db)
-            try:
-                pref.write_text(str(folder), encoding="utf8")
-            except OSError:
-                pass
             return paths
 
     def set_track_height(self, key, tid, height):
@@ -470,14 +520,14 @@ class Bridge:
                 metadata = self._models.submit(self._library.path(row["digest"]), tmp.name, names, params)
                 self._job = (track_id, tmp, metadata)
             except Exception:
-                tmp.cleanup()
+                _release_split_folder(tmp)
                 raise
 
     def _cleanup(self):
         if self._job:
             _, tmp, _ = self._job
             self._job = None
-            tmp.cleanup()
+            _release_split_folder(tmp)
 
     def split_cancel(self):
         with self._commands:

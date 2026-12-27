@@ -57,7 +57,7 @@ For manual installation or to switch builds, close StemLab and run one of these 
 .\Setup-Separator.ps1 -Device cpu
 ```
 
-This creates a private Python 3.12 environment in `Cache/separator-env`. The app probes that environment on first opening Models. If it is missing, the ONNX and WPE processors remain available. The MDX-Net entry uses CPU ONNX Runtime in this environment.
+This creates a private Python 3.12 environment in `Cache/separator-env`. The app probes that environment on first opening Models. If it is missing, the ONNX and WPE processors remain available. For MDX-Net models such as UVR Instrumental HQ 3, choose **GPU · CUDA** after setting up both the NVIDIA separator and **ONNX CUDA** in **Models > Setup**. Refresh the model list after installation. StemLab checks that the model session activates CUDA. If it fails, select **CPU - audio-separator** and load again.
 
 1. Open **Models → Browse**. Search by task, architecture, or instrument.
 2. Choose **Download**. The installer retrieves only the listed model files and supporting metadata. It verifies SHA-256 before publishing each file into `Cache/separator-models`, shared across projects in this checkout. Cancel stops the worker. Verified files are reused.

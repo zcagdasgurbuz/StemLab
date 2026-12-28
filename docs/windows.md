@@ -2,7 +2,7 @@
 
 ## Running a ZIP build
 
-Extract the whole ZIP into a short, writable directory and run **StemLab.exe**. Keep the folder together. Windows needs WebView2. Python, the prebuilt interface, CPU and DirectML support, and the uv installer are included. No global Python or Node.js installation is needed. To check the archive against its companion checksum, use `Get-FileHash .\StemLab-0.1.1-alpha-windows-x64.zip -Algorithm SHA256`.
+Extract the whole ZIP into a short, writable directory and run **StemLab.exe**. Keep the folder together. Windows needs WebView2. Python, the prebuilt interface, CPU and DirectML support, and the uv installer are included. No global Python or Node.js installation is needed. To check the archive against its companion checksum, use `Get-FileHash .\StemLab-0.1.2-alpha-windows-x64.zip -Algorithm SHA256`.
 
 The application uses the same project list and settings as a source checkout under the same Windows account. Close the other instance before starting. Optional model environments, weights and the launcher log live under the extracted folder's `Cache`. Choose the final install location before setting up optional models. Use **Models > Setup** to install the separator, then **Browse** to choose a model. This step requires internet access. Keep project backups separate from the application folder.
 
@@ -40,7 +40,7 @@ The uv executable hash and expected Python version are pinned in `tools/build_wi
 
 Pull requests targeting `main`, pushes to `main` and manual runs of **Actions > Windows build > Run workflow** run both test suites and build the ZIP on Windows. Open a successful run and download **StemLab-windows-x64** under **Artifacts** within 14 days. Extract the outer download to find the app ZIP and checksum. These runs never publish a release.
 
-To publish, commit the desired version in `tools/VERSION` (for example `0.1.1-alpha`), push to main and check the resulting build on a clean machine. From that exact commit, run the following in PowerShell only when ready to publish.
+To publish, commit the desired version in `tools/VERSION` (for example `0.1.2-alpha`), push to main and check the resulting build on a clean machine. From that exact commit, run the following in PowerShell only when ready to publish.
 
 ```powershell
 $tag = "v" + (Get-Content -Raw tools/VERSION).Trim()

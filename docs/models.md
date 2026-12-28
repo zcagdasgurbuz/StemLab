@@ -6,6 +6,8 @@ Loaded means session initialization completed. The first inference can allocate 
 
 ## Which model should I choose?
 
+For a full band, start with **BS RoFormer SW** if you have the [compatible ONNX file](#download-and-install). **HTDemucs 6s** is a six-stem alternative you can install directly from Browse.
+
 | Goal | Select this source | Model | Outputs to keep |
 | --- | --- | --- | --- |
 | Split a song into four parts | Full mix | HTDemucs | Vocals, drums, bass and other |
@@ -18,6 +20,18 @@ Loaded means session initialization completed. The first inference can allocate 
 In the mixer, select the source and click **Process**. Check the track name at the top. In **Installed**, choose the model and **Run on** device, then **Load model**. Select the outputs to keep and click **Process**. Filtering only hides names. Choose **None** first to clear all selections. The original stays in the project, muted.
 
 Mega 53 starts with no outputs checked. It computes all 53 categories even if you save just one. Audition **guitar** and **acoustic guitar** separately before combining them. They may contain the same sound, and two nylon guitars can land in the same output.
+
+### How does RoFormer compare with Demucs?
+
+[MVSep's published results](https://mvsep.com/en/algorithms) give these signal-to-distortion ratios on its Multisong dataset. Higher scores indicate closer matches to the reference stems.
+
+| Model | Vocals (dB) | Bass (dB) | Drums (dB) | Instrumental (dB) |
+| --- | ---: | ---: | ---: | ---: |
+| BS RoFormer SW | 11.30 | 14.62 | 14.11 | 17.50 |
+| HTDemucs 6s | 8.17 | 11.42 | 10.59 | 14.48 |
+| HTDemucs FT | 8.33 | 12.05 | 11.24 | 14.63 |
+
+MVSep reports guitar and piano on separate leaderboards. Its Demucs table doesn't give matching figures for those instruments. These scores describe MVSep's runs. StemLab's ONNX conversion, processing settings and your recording can all affect what you hear.
 
 ## Which device should I choose?
 

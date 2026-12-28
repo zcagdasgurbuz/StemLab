@@ -72,6 +72,32 @@ def check():
             try:
                 for _ in range(150):
                     if window.evaluate_js("document.querySelectorAll('.track canvas').length===1"):
+                        if not window.evaluate_js("""
+                            (() => {
+                              const bar = document.getElementById('messageBar')
+                              const list = document.getElementById('messages')
+                              const clear = document.getElementById('clearMessages')
+                              const retry = document.getElementById('retry')
+                              clear.click()
+                              notifyUser('Exported ' + 'a'.repeat(300))
+                              notifyUser('Analysis finished')
+                              notifyUser('Analysis finished')
+                              if (list.children.length !== 2 || !clear.offsetHeight ||
+                                  !list.firstChild.textContent.startsWith('Analysis') ||
+                                  list.scrollWidth > list.clientWidth ||
+                                  Math.abs(bar.getBoundingClientRect().bottom - innerHeight) > 1) return false
+                              list.querySelector('button').click()
+                              if (list.children.length !== 1 || clear.offsetHeight) return false
+                              for (let i = 0; i < 12; i++) notifyUser('Test ' + i)
+                              if (list.scrollHeight <= list.clientHeight || list.scrollTop) return false
+                              retry.hidden = false
+                              clear.click()
+                              if (list.children.length || !retry.offsetHeight) return false
+                              retry.hidden = true
+                              return !bar.offsetHeight
+                            })()
+                        """):
+                            raise RuntimeError("Message bar check failed")
                         passed.append(True)
                         return
                     time.sleep(.1)

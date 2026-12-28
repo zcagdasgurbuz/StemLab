@@ -532,7 +532,7 @@ function bindModels(){
           main.scrollTop=scroll
           el("rows").children[index+1].scrollIntoView({block:"nearest"})
           state(await api.status())
-          text('message','Source muted · Added '+names.length+(names.length===1?' track':' tracks'))
+          notifyUser('Source muted · Added '+names.length+(names.length===1?' track':' tracks'))
           return
         }
         if(s.status!=='Separating')throw Error(s.error||'Worker stopped.')
@@ -547,7 +547,7 @@ function bindModels(){
         }
       }
       await api.split_cancel()
-      text('message','Cancelled · Model unloaded')
+      notifyUser('Cancelled · Model unloaded')
     }catch(e){
       error(e)
       await api.split_cancel().catch(error)

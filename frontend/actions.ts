@@ -156,7 +156,7 @@ function bindActions(){
         const paths=await api.export_audio(session.project,ids,mode.value,format.value,quality.value,levels,name.value.trim(),peak.value,target.disabled?-1:target.valueAsNumber,field('exportSubfolder').checked)
         if(!paths)return
         const path=paths[0]
-        text('message',paths.length===1?'Exported '+path:'Exported '+paths.length+' files to '+path.slice(0,path.lastIndexOf('\\')))
+        notifyUser(paths.length===1?'Exported '+path:'Exported '+paths.length+' files to '+path.slice(0,path.lastIndexOf('\\')))
       }else{
         const result=await api.track_edit(session.project,ids,action,name.value,auto.checked?null:color.value,levels)
         selectedId=result.selected||''
@@ -250,8 +250,8 @@ function bindPitchShift(){
         foldRows()
         updateSelection()
         el('rows').children[selectedIndex()].scrollIntoView({block:'nearest'})
-        text('message','Pitch shift complete')
-      }else text('message','Pitch shift cancelled')
+        notifyUser('Pitch shift complete')
+      }else notifyUser('Pitch shift cancelled')
       dialog.close()
     }catch(e){text('pitchStatus',String(e))}
     finally{

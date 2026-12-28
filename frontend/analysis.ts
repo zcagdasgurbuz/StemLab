@@ -703,9 +703,9 @@ function bindAnalysis(){
         else if(response.data[current])source.value=current
         draw()
       }
-      text('message',(response.cached?'Loaded saved analysis for ':'Analysis complete for ')+name)
+      notifyUser((response.cached?'Loaded saved analysis for ':'Analysis complete for ')+name)
     }catch(e){
-      if(cancel.disabled)text('message','Analysis cancelled')
+      if(cancel.disabled)notifyUser('Analysis cancelled')
       else error(e)
     }finally{
       clearInterval(timer)

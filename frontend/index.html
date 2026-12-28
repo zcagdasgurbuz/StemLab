@@ -307,6 +307,7 @@
   <div class="line"><span class="space"></span><button type="button" id="cancel">Cancel</button><button id="confirm">Create</button></div>
  </form>
 </dialog>
+<div id="mainColumn">
 <main>
 <div id="projectWarning" role="alert" hidden></div>
 <header>
@@ -428,11 +429,17 @@
   <span id="analysisElapsed"></span>
   <button type="button" id="analysisCancel" aria-label="Cancel analysis">Cancel</button>
 </div>
-<footer>
- <span id="message" role="status">Ready</span><button id="retry" hidden>Retry save</button><span class="space"></span>
- <span id="drops" title="Output underruns reported by the audio driver"></span>
-</footer>
 </main>
+<footer id="messageBar" aria-label="Notifications">
+ <div id="messageTools">
+  <span id="operationStatus" role="status"></span>
+  <button id="retry" hidden>Retry save</button>
+  <span id="drops" title="Output underruns reported by the audio driver"></span>
+  <button id="clearMessages" type="button">Clear all</button>
+ </div>
+ <div id="messages" role="log" aria-label="Recent messages" aria-live="polite"></div>
+</footer>
+</div>
 <div id="trackMenu" popover="auto" aria-label="Track actions">
  <button id="editTrack">Rename &amp; color…</button>
  <button id="menuPitch">Pitch shift&hellip;</button>

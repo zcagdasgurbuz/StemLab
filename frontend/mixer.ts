@@ -71,10 +71,54 @@ const colors = ['#a4adc1','#71e1bb','#ba9cfb','#f1b476','#83c9ff','#f58ea7']
 let api:Bridge, session:Session, mix:Setting[], playing=false, busy=false
 let queue = Promise.resolve(), revision=0
 const text = (id:string, value:string) => {el(id).textContent=value}
+const noticeTimers=new Map<Element,number>()
+function stopNoticeTimer(row:Element){
+  window.clearTimeout(noticeTimers.get(row))
+  noticeTimers.delete(row)
+}
+function refreshNoticeTimer(row:Element){
+  stopNoticeTimer(row)
+  if(!row.isConnected||row.matches('.issue,:hover,:focus-within'))return
+  noticeTimers.set(row,window.setTimeout(()=>{
+    noticeTimers.delete(row)
+    if(!row.matches(':hover,:focus-within'))row.remove()
+  },10000))
+}
+function notifyUser(value:string,issue=false){
+  const list=el('messages')
+  const row=document.createElement('div')
+  row.className=issue?'notice issue':'notice'
+  const label=document.createElement('span')
+  label.textContent=value
+  const close=document.createElement('button')
+  close.type='button'
+  close.title='Dismiss message'
+  close.setAttribute('aria-label','Dismiss message')
+  close.textContent='×'
+  close.onclick=()=>{
+    const next=row.nextElementSibling||row.previousElementSibling
+    stopNoticeTimer(row)
+    row.remove()
+    next?.querySelector('button')?.focus({preventScroll:true})
+  }
+  row.append(label,close)
+  const first=list.firstElementChild
+  if(first?.className===row.className&&first.firstElementChild?.textContent===value){
+    refreshNoticeTimer(first)
+    return
+  }
+  list.prepend(row)
+  list.scrollTop=0
+  if(!issue){
+    row.onmouseenter=close.onfocus=()=>stopNoticeTimer(row)
+    row.onmouseleave=close.onblur=()=>refreshNoticeTimer(row)
+    refreshNoticeTimer(row)
+  }
+}
 function feedback(e:unknown){
   return String(e).replace(/^(?:Error:\s*)?(?:\w+(?:Error|Exception):\s*)?/, '').trim() || 'Unexpected error. Try again.'
 }
-function error(e:unknown){text('message',feedback(e).slice(0,160))}
+function error(e:unknown){notifyUser(feedback(e),true)}
 function command(action:()=>Promise<void>){
   queue=queue.then(action).catch(error)
 }
@@ -104,7 +148,7 @@ async function historyStep(direction:string){
       const main=document.querySelector('main')!,scroll=main.scrollTop
       load(result.session,structuredClone(result.session.settings))
       main.scrollTop=scroll
-      text('message',(direction==='undo'?'Undid ':'Redid ')+result.label)
+      notifyUser((direction==='undo'?'Undid ':'Redid ')+result.label)
     }
     state(await api.status())
   }catch(e){error(e)}
@@ -294,7 +338,6 @@ function sendMix(gesture?:number){
   ;(el('undo') as HTMLButtonElement).disabled=separating
   ;(el('redo') as HTMLButtonElement).disabled=true
   dirty=true
-  text('message','Saving…')
   clearTimeout(timer)
   timer=window.setTimeout(()=>command(flush),300)
 }
@@ -788,8 +831,7 @@ function load(data:Session, current?:Setting[]){
 }
 let timer=0, dirty=false, closing=false
 function savedStatus(){
-  text('message',session?.offline.length?'Offline: '+session.offline.join(', '):
-       session?.project?'Saved locally':'Local library')
+  if(session?.offline.length)notifyUser('Offline: '+session.offline.join(', '),true)
 }
 async function flush(){
   clearTimeout(timer)
@@ -801,8 +843,8 @@ async function flush(){
     await api.save(key,session.tracks.map(t=>t.id),snapshot,master)
     if(original===mix&&master===session.masterDb&&JSON.stringify(snapshot)===JSON.stringify(mix)){
       dirty=false
+      if(!el('retry').hidden)notifyUser('Saved locally')
       el('retry').hidden=true
-      savedStatus()
     }
   }catch(e){
     el('retry').hidden=false
@@ -812,7 +854,12 @@ async function flush(){
 async function openSession(action:string,value:string|{source:string,name:string,custom:boolean}=''){
   if(busy)return
   const managing=action==='trash'||action==='restore'||action==='folder'
-  if(separating)return text(action==='duplicate'||action==='new'?'nameStatus':managing?'libraryNote':'message','Finish or cancel processing first.')
+  if(separating){
+    const reason='Finish or cancel processing first.'
+    if(action==='duplicate'||action==='new')return text('nameStatus',reason)
+    if(managing)return text('libraryNote',reason)
+    return notifyUser(reason,true)
+  }
   if(managing)el('library').inert=true
   busy=true
   el('sidebar').inert=el('welcome').inert=true
@@ -822,12 +869,12 @@ async function openSession(action:string,value:string|{source:string,name:string
   try{
     await queue
     await flush()
-    if(action==='startup')text('message','Checking project folders...')
-    else text('message','Opening…')
+    if(action==='startup')text('operationStatus','Checking project folders...')
+    else text('operationStatus','Opening…')
     if(action==='export-folder'){
-      text('message','Saving project folder...')
+      text('operationStatus','Saving project folder...')
       const path=await api.project_folder(session.project!)
-      text('message',path?'Saved project folder to '+path:'Export cancelled')
+      notifyUser(path?'Saved project folder to '+path:'Export cancelled')
       return true
     }
     if(action==='folder')text('libraryNote','Opening folder...')
@@ -853,6 +900,7 @@ async function openSession(action:string,value:string|{source:string,name:string
     else error(e)
   }
   finally{
+    text('operationStatus','')
     el('library').inert=false
     el('sidebar').inert=el('welcome').inert=false
     document.querySelector('header')!.inert=false
@@ -1117,6 +1165,10 @@ window.addEventListener('pywebviewready',()=>{
   search.onkeydown=e=>{if(!inTrash&&e.key==='Enter')el('results').querySelector('button')?.click()}
   el('dismiss').onclick=()=>library.close()
   el('open').onclick=()=>openSession('add')
+  el('clearMessages').onclick=()=>{
+    noticeTimers.forEach((_,row)=>stopNoticeTimer(row))
+    el('messages').replaceChildren()
+  }
   el('retry').onclick=()=>command(flush)
   el('home').onclick=()=>transport(null,0)
   el('play').onclick=()=>transport(!playing)

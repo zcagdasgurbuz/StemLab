@@ -108,7 +108,7 @@ def main():
                     continue
                 if "tests" in path.relative_to(app).parts and ".dist-info/" not in rel:
                     continue
-                if path.suffix.lower() in {".wav", ".mp3", ".flac", ".onnx", ".safetensors", ".db"}:
+                if path.suffix.lower() in {".wav", ".mp4", ".m4a", ".mp3", ".flac", ".onnx", ".safetensors", ".db"}:
                     raise RuntimeError(f"Unexpected asset in package: {path.name}")
                 bundle.write(path, path.relative_to(app.parent))
         with tempfile.TemporaryDirectory(prefix="StemLab check ", dir=ROOT.parent) as outside:

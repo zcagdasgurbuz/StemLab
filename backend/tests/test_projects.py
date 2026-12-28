@@ -22,6 +22,50 @@ class FolderTests(unittest.TestCase):
             stream.setparams((1, 2, 44100, 0, "NONE", ""))
             stream.writeframes(bytes(1024))
 
+    def test_mp4_audio_import(self):
+        import av
+        import numpy as np
+        import soundfile as sf
+
+        inputs = self.root / "Media"
+        inputs.mkdir()
+        video = inputs / "Take.MP4"
+        silent = self.root / "Silent.mp4"
+        for path in (video, silent):
+            with av.open(str(path), "w", format="mp4") as output:
+                picture = output.add_stream("mpeg4", rate=25)
+                picture.cctx.width = picture.cctx.height = 32
+                if path == video:
+                    audio = output.add_stream("aac", rate=48000)
+                    audio.cctx.layout = "stereo"
+                frame = av.VideoFrame.from_ndarray(np.zeros((32, 32, 3), dtype="uint8"), format="rgb24")
+                output.mux(picture.encode(frame))
+                output.mux(picture.encode(None))
+                if path == video:
+                    samples = np.zeros((2, 48000), dtype="float32")
+                    samples[0] = 0.25 * np.sin(2 * np.pi * 440 * np.arange(48000) / 48000)
+                    frame = av.AudioFrame.from_ndarray(samples, format="fltp", layout="stereo")
+                    frame.sample_rate = 48000
+                    output.mux(audio.encode(frame))
+                    output.mux(audio.encode(None))
+        original = video.read_bytes()
+        key = self.lib.open_folder(inputs)
+        row, = self.lib.tracks(key)
+        self.assertEqual(row["name"], "Take")
+        path = self.lib.folder(key) / "audio" / row["digest"]
+        self.assertEqual(sf.info(path).format, "WAV")
+        samples, rate = sf.read(path)
+        self.assertEqual(rate, 44100)
+        self.assertAlmostEqual(len(samples), rate, delta=1024)
+        self.assertGreater(np.std(samples[:, 0]), 0.1)
+        self.assertLess(np.std(samples[:, 1]), 0.01)
+        self.assertEqual(video.read_bytes(), original)
+        self.lib.add(key, [video])
+        self.assertEqual(self.lib.tracks(key)[1]["digest"], row["digest"])
+        with self.assertRaisesRegex(ValueError, "no audio track"):
+            self.lib.add(key, [silent])
+        self.assertEqual(len(self.lib.tracks(key)), 2)
+
     def test_height_follows_track_and_resets_independently(self):
         lib = self.lib
         key = lib.make("Layout", files=[self.audio, self.audio])

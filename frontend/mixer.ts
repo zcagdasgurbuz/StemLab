@@ -21,7 +21,7 @@ interface Bridge {
   move_sections(key:string,source:string,sections:SectionMove[]):Promise<{session:Session,selected:string}>
   track_edit(key:string,ids:string[],action:string,name:string,color:string|null,levels:boolean):Promise<{session:Session,selected:string|null}>
   export_tab(score:TabScore|MultiScore):Promise<string|null>
-  export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string,peakMode:string,targetDb:number):Promise<string[]|null>
+  export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string,peakMode:string,targetDb:number,projectSubfolder:boolean):Promise<string[]|null>
   reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
   split_start(id:string,names:string[],params:Record<string,number>):Promise<void>
   split_cancel():Promise<void>

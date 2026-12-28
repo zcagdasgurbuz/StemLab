@@ -4,6 +4,8 @@
 
 ## Audio and navigation
 
+Use **Add track** or import a folder to load MP4 videos and M4A files. StemLab extracts the first audio stream locally as a stereo 44.1 kHz, 24-bit WAV. Only the audio is saved in the project. The original file stays unchanged.
+
 Mixer tracks start compact. Drag a waveform’s bottom-right corner up or down to resize that track. Double-click the handle to reset it. With the handle focused, use the up and down arrow keys to adjust height or Home to reset it. Heights are saved in the project.
 
 Pause playback and open **Settings > Audio** to choose Windows default or a specific stereo output. Changes apply on the next play and do not affect exports or Windows settings. Restart StemLab after connecting devices or changing the Windows default. If a saved output is unavailable, choose another device before playing. Start with 1024 frames and try 2048 if you hear pops.
@@ -73,6 +75,8 @@ Choose **Merge** with two or more tracks selected. StemLab renders a muted 32-bi
 
 Choose **Settings > Projects > Default export folder** to set the starting location for audio, Guitar Pro and project exports. StemLab initially uses your last audio export folder if available. **Restore default** uses Documents, or your home folder if Documents is unavailable. A one-time destination change leaves this setting intact.
 
+Check **Create a folder named after this project** to create or reuse a folder named after the project inside the folder you choose. Existing files are kept and new files with matching names get numbered suffixes.
+
 **Export** opens the Windows folder picker after choosing one of three modes.
 
 - One file per selected track uses the track names.
@@ -88,7 +92,7 @@ The **Include** menu filters both selection modes. The preview shows each track 
 
 The first three options include muted tracks. Combining sources with their stems may double the signal. Current audible mix always uses the whole project.
 
-All exports are stereo at 44.1 kHz. Choose WAV (16-bit or 24-bit PCM, 32-bit float), FLAC (16-bit or 24-bit), or MP3 (128, 192, 256 or 320 kbps CBR). The last folder is remembered and filename collisions get numbered suffixes.
+All exports are stereo at 44.1 kHz. Choose WAV (16-bit or 24-bit PCM, 32-bit float), FLAC (16-bit or 24-bit), or MP3 (128, 192, 256 or 320 kbps CBR). Filename collisions get numbered suffixes.
 
 - **Preserve original** defaults to 32-bit float WAV and keeps over-range samples. For unmodified stems, export individually and uncheck **Apply track gain and pan**.
 - **Prevent clipping** is the default for PCM, FLAC and MP3. Only over-range files are attenuated, to -0.1 dBFS for PCM or -1 dBFS before MP3 encoding. Lossy decoding can change peaks.

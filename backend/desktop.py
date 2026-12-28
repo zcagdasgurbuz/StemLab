@@ -23,7 +23,8 @@ from history import History
 from track_edits import edit_tracks
 from section_moves import move_sections, merge_sections
 from pitch import PitchJob
-from render import render, export
+from render import render, export, filename
+from project_io import linked
 from model_manager import ModelManager, gpu_memory
 
 
@@ -280,7 +281,7 @@ class Bridge:
     def choose(self):
         files = self._window.create_file_dialog(
             webview.FileDialog.OPEN, allow_multiple=True,
-            file_types=("Audio (*.wav;*.flac;*.mp3;*.ogg;*.aiff)",))
+            file_types=("Audio and MP4 (*.wav;*.flac;*.mp3;*.ogg;*.aif;*.aiff;*.mp4;*.m4a)",))
         if files:
             with self._commands:
                 self._idle()
@@ -368,7 +369,7 @@ class Bridge:
             return None
         return gp5.save(selection if isinstance(selection, str) else selection[0], score)
 
-    def export_audio(self, key, ids, mode, fmt, subtype, levels, name, peak_mode=None, target_db=-1):
+    def export_audio(self, key, ids, mode, fmt, subtype, levels, name, peak_mode=None, target_db=-1, project_subfolder=False):
         with self._commands:
             tracks, settings = self._selection(key, self._ids if mode == "mix" else ids)
             folders = self._window.create_file_dialog(webview.FileDialog.FOLDER,
@@ -376,6 +377,12 @@ class Bridge:
             if not folders:
                 return None
             folder = Path(folders if isinstance(folders, str) else folders[0])
+            if project_subfolder:
+                with self._library.access(key) as doc:
+                    folder = folder / filename(doc["name"])
+                if linked(folder) or (folder.exists() and not folder.is_dir()):
+                    raise ValueError("The project subfolder is a link or file. Choose another location.")
+                folder.mkdir(exist_ok=True)
             paths = export(folder, tracks, settings, mode, subtype, levels, name, fmt, peak_mode, target_db,
                            master_db=self._mixer.master_db)
             return paths

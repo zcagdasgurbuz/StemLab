@@ -342,6 +342,8 @@ dialog button:disabled{opacity:.53}
 #actions #modeField,#actions #scopeField{margin:9px 0}
 #actions p{line-height:1.5;color:#acbacb;font-size:13px;overflow-wrap:anywhere}
 #actionList{max-height:74px;overflow:auto}
+#exportSubfolderHint{display:block;margin:5px 0 0 22px;line-height:1.5}
+#exportSubfolderName{overflow-wrap:anywhere;color:var(--mint)}
 #actions label{display:block;margin:13px 0;color:#c6d3df;font-size:13px;flex:1}
 #actions #peakFields label{margin:0 0 6px;min-width:0}
 #actions #peakTargetField{flex:0 0 105px}

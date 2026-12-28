@@ -70,8 +70,38 @@ def checksum(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
+def extract_audio(source, target):
+    """Stream the first local MP4 audio track into a portable mixer asset."""
+    try:
+        import av
+    except ImportError as exc:
+        raise ValueError("MP4 support requires PyAV. Update the StemLab installation.") from exc
+    from mixer import RATE
+    try:
+        with source.open("rb") as file, av.open(file, format="mov") as media:
+            if not media.streams.audio:
+                raise ValueError(f"{source.name} has no audio track.")
+            stream = media.streams.audio[0]
+            resampler = av.AudioResampler(format="fltp", layout="stereo", rate=RATE)
+            with sf.SoundFile(target, "x", RATE, 2, format="WAV", subtype="PCM_24") as out:
+                for frame in media.decode(stream):
+                    for chunk in resampler.resample(frame):
+                        out.write(chunk.to_ndarray().T)
+                for chunk in resampler.resample(None):
+                    out.write(chunk.to_ndarray().T)
+                if not out.tell():
+                    raise ValueError(f"{source.name} has an empty audio track.")
+    except av.FFmpegError as exc:
+        raise ValueError(f"Cannot decode audio from {source.name}. Check the file or try a WAV copy.") from exc
+
+
 def publish(folder, source, expected=None):
     """Never link assets across projects. Deduplicate inside one folder only."""
+    if expected is None and source.suffix.lower() in {".mp4", ".m4a"}:
+        with tempfile.TemporaryDirectory(dir=folder) as scratch:
+            audio = Path(scratch) / "audio.wav"
+            extract_audio(source, audio)
+            return publish(folder, audio)
     digest = expected or checksum(source)
     target = blob(folder, "audio", digest)
     if not target.exists():

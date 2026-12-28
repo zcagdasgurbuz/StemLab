@@ -84,6 +84,29 @@ class OutputTests(unittest.TestCase):
             finally:
                 lib.close()
 
+    def test_project_subfolder_for_audio_exports(self):
+        import numpy as np
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"), closing(
+                desktop.Library(Path(folder) / "lib")) as lib:
+            root = Path(folder)
+            key = lib.create("Live session")
+            api = desktop.Bridge(lib)
+            api._window = Mock()
+            dialog = api._window.create_file_dialog
+            dialog.side_effect = [None, [folder], [folder], [folder]]
+            track = desktop.Track("Guitar", np.zeros((1024, 2), dtype="float32"), [])
+            api._selection = Mock(return_value=([track], [dict(gain=0, pan=0, mute=False, solo=False)]))
+            args = (key, [], "individual", "WAV", "FLOAT", True, "")
+            target = root / "Live session"
+            self.assertIsNone(api.export_audio(*args, project_subfolder=True))
+            self.assertFalse(target.exists())
+            for filename in ("Guitar.wav", "Guitar (2).wav"):
+                result = api.export_audio(*args, project_subfolder=True)
+                self.assertEqual(Path(result[0]), target / filename)
+            self.assertTrue((target / "Guitar.wav").is_file())
+            self.assertEqual(Path(api.export_audio(*args)[0]), root / "Guitar.wav")
+
     def test_project_folder_preference(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(desktop, "ModelManager"):
             root = Path(folder) / "lib"

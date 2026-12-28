@@ -77,6 +77,8 @@ function bindActions(){
     el('actionList').hidden=exporting
     el('chooseSections').hidden=action!=='merge'
     el('exportPreview').hidden=!exporting
+    el('exportSubfolderField').hidden=!exporting
+    if(exporting)text('exportSubfolderName',session.projects.find(p=>p.id===session.project)?.name||'')
     text('actionList',labels)
     apply.disabled=false
     if(exporting){
@@ -110,8 +112,9 @@ function bindActions(){
         ' Stereo, 44.1 kHz. Existing files are kept.'
     }
     text('actionHint',hint[action])
-    text('applyAction',exporting?'Choose folder…':action==='edit'?'Save':actions[action].split(' ')[0])
+    text('applyAction',exporting&&field('exportSubfolder').checked?'Choose parent folder…':exporting?'Choose folder…':action==='edit'?'Save':actions[action].split(' ')[0])
   }
+  field('exportSubfolder').onchange=fields
   mode.onchange=scope.onchange=()=>{text('actionError','');fields()}
   color.oninput=()=>{auto.checked=false}
   function open(actionName:string){
@@ -150,7 +153,7 @@ function bindActions(){
       await flush()
       const levels=field('levels').checked
       if(action==='export'){
-        const paths=await api.export_audio(session.project,ids,mode.value,format.value,quality.value,levels,name.value.trim(),peak.value,target.disabled?-1:target.valueAsNumber)
+        const paths=await api.export_audio(session.project,ids,mode.value,format.value,quality.value,levels,name.value.trim(),peak.value,target.disabled?-1:target.valueAsNumber,field('exportSubfolder').checked)
         if(!paths)return
         const path=paths[0]
         text('message',paths.length===1?'Exported '+path:'Exported '+paths.length+' files to '+path.slice(0,path.lastIndexOf('\\')))

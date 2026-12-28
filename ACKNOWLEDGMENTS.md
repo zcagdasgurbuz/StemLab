@@ -38,6 +38,7 @@ The ONNX conversions and corresponding export metadata come from [intersect-stem
 ## Audio and desktop tools
 
 - [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) through [python-stretch](https://pypi.org/project/python-stretch/) for pitch shifting.
+- [PyAV](https://pyav.org/) and [FFmpeg](https://ffmpeg.org/) for local MP4 and M4A audio decoding.
 - [SoundFile](https://github.com/bastibe/python-soundfile) and [libsndfile](https://libsndfile.github.io/libsndfile/) for audio files, and [sounddevice](https://python-sounddevice.readthedocs.io/) and [PortAudio](https://www.portaudio.com/) for playback.
 - [NumPy](https://numpy.org/) and [SciPy](https://scipy.org/) for signal processing, and [ONNX Runtime](https://onnxruntime.ai/) and [PyTorch](https://pytorch.org/) for inference.
 - [pywebview](https://pywebview.flowrl.com/) and [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) for the desktop interface, [Node.js](https://nodejs.org/) for the TypeScript build, and [uv](https://docs.astral.sh/uv/) for optional environments.

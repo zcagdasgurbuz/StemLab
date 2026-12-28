@@ -26,6 +26,19 @@ def check():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         folder = Path(tmp)
         os.environ["STEMLAB_LIBRARY"] = str(folder / "library")
+        import av
+        from project_io import extract_audio
+        clip = folder / "sample.m4a"
+        with av.open(str(clip), "w", format="mp4") as media:
+            stream = media.add_stream("aac", rate=44100)
+            frame = av.AudioFrame.from_ndarray(np.zeros((2, 4096), dtype="float32"),
+                                              format="fltp", layout="stereo")
+            frame.sample_rate = 44100
+            media.mux(stream.encode(frame))
+            media.mux(stream.encode(None))
+        extract_audio(clip, folder / "decoded.wav")
+        if sf.info(folder / "decoded.wav").frames < 4096:
+            raise RuntimeError("M4A audio import failed")
         source = folder / "sample.wav"
         sf.write(source, np.zeros((44100, 2), dtype="float32"), 44100)
         shifted = folder / "shifted.wav"

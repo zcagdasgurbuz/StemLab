@@ -10,7 +10,7 @@ from time import time_ns
 from storage import uid
 
 MANIFEST = "StemLab.json"
-AUDIO = {".wav", ".flac", ".ogg", ".aif", ".aiff", ".mp3"}
+AUDIO = {".wav", ".flac", ".ogg", ".aif", ".aiff", ".mp3", ".mp4", ".m4a"}
 
 
 def snapshot(lib, key):

@@ -123,3 +123,28 @@ test('only a sheet without events falls back to overview on track change',()=>{
   assert.equal(resolveView('overview',true),'overview')
   assert.equal(resolveView('mixer',false),'mixer')
 })
+
+test('tempo switches a stem between independent and project timing',()=>{
+  const track={value:'stem'},mode={value:'inherit'},tempo={},fields={}
+  const session={tracks:[{id:'mix',name:'Mix'}],analysis:{mix:{reference:true}}}
+  const source=code.slice(code.indexOf('function timingControls('),code.indexOf('function populate()',code.indexOf('function timingControls(')))
+  runInNewContext(source,{session,track,mode,tasks:{tempo},input:id=>fields[id]??={},text:()=>{}})
+  mode.onchange()
+  assert.equal(tempo.disabled,false)
+  assert.equal(tempo.checked,false)
+  assert.equal(fields.manualBpm.disabled,true)
+  tempo.checked=true
+  tempo.onchange()
+  assert.equal(mode.value,'independent')
+  assert.equal(fields.manualBpm.disabled,false)
+  tempo.checked=false
+  tempo.onchange()
+  assert.equal(mode.value,'inherit')
+  assert.equal(fields.manualMeter.disabled,true)
+  track.value='mix'
+  mode.value='project'
+  mode.onchange()
+  assert.equal(tempo.checked,true)
+  assert.equal(tempo.disabled,true)
+  assert.equal(fields.manualBpm.disabled,false)
+})

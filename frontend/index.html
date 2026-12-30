@@ -54,8 +54,8 @@
         <option value="independent">Independent timing</option>
       </select></label>
       <small id="timingHint"></small>
-      <div class="line">
-        <label><input type="checkbox" id="taskTempo"> Tempo</label>
+      <div id="analysisTasks" role="group" aria-label="What to analyze">
+        <label><input type="checkbox" id="taskTempo" aria-describedby="timingHint"><span>Tempo<small>Required</small></span></label>
         <label><input type="checkbox" id="taskHarmony"> Key, chords & tuning</label>
         <label><input type="checkbox" id="taskNotes"> Notes</label>
       </div>
@@ -135,6 +135,25 @@
     <small id="sourceType"></small>
     <b id="sourceName"></b>
     <small id="sourceParent"></small>
+    <label id="sectionOption"><input type="checkbox" id="limitProcess" aria-controls="processRegion"> Process only a section</label>
+    <div id="processRegion" hidden>
+      <small>Drag across the waveform or enter times in minutes and seconds.</small>
+      <div class="line" id="sectionZoom">
+        <button type="button" id="zoomSection">Zoom to selection</button>
+        <button type="button" id="zoomBack">Zoom out</button>
+        <button type="button" id="fitSection">Fit track</button>
+        <small id="sectionViewTime"></small>
+      </div>
+      <canvas id="processWave" width="1200" height="140" aria-label="Source waveform. Use Start and End to select a section."></canvas>
+      <div class="line">
+        <label>Start<input id="processFrom" autocomplete="off" spellcheck="false"></label>
+        <label>End<input id="processTo" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="line">
+        <button id="previewSection" type="button" disabled>Play selection</button>
+        <small id="processDuration" role="status"></small>
+      </div>
+    </div>
   </div>
   <div id="modelTabs" class="line" role="group" aria-label="Model views">
     <button data-view="libraryView" aria-pressed="true">Installed</button>
@@ -416,7 +435,13 @@
   <div id="sheetBars"></div>
 </div>
 <div id="desk">
-  <div class="row ruler"><div class="label" title="Ctrl-click tracks to select several or Shift-click a range">TRACKS <span id="count"></span><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
+  <div class="row ruler"><div class="label" title="Ctrl-click tracks to select several or Shift-click a range">TRACKS <span id="count"></span>
+    <div id="zoomTools" role="group" aria-label="Timeline zoom" hidden>
+      <button id="zoomOut" aria-label="Zoom out" title="Zoom out">&#8722;</button>
+      <button id="zoomFit" title="Fit entire song" aria-label="Fit entire song">Fit</button>
+      <button id="zoomIn" aria-label="Zoom in" title="Zoom in at playhead or Ctrl + scroll over a waveform">+</button>
+    </div><span class="space"></span><button id="reset" title="Reset gain and pan on every track">Reset mix</button></div><div id="ticks" class="lane"></div></div>
+  <div id="panRow" class="row" hidden><div class="label" id="visibleTime"></div><input id="panTimeline" type="range" min="0" step="1" aria-label="Scroll timeline"></div>
   <div id="chordRow" class="row" hidden><div class="label">CHORDS</div><div class="lane" id="chordLane"></div></div>
   <div id="rows"></div>
   <div id="empty">Loading local session…</div>

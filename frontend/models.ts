@@ -143,16 +143,157 @@ function bindModels(){
   let source=-1, rendered='', ready=false, cancelling=false
   const inputs=()=>Array.from(document.querySelectorAll<HTMLInputElement>('#choices input'))
   const selected=()=>inputs().filter(c=>c.checked).map(c=>c.value)
+  const limit=el('limitProcess') as HTMLInputElement
+  const wave=el('processWave') as HTMLCanvasElement
+  const from=el('processFrom') as HTMLInputElement,to=el('processTo') as HTMLInputElement
+  let anchor:number|null=null
+  const zoomSection=el('zoomSection') as HTMLButtonElement
+  const zoomBack=el('zoomBack') as HTMLButtonElement
+  const fitSection=el('fitSection') as HTMLButtonElement
+  const views:SectionView[]=[]
+  function currentView():SectionView{
+    return views.at(-1)??{start:0,span:session.tracks[source].frames}
+  }
+  zoomSection.onclick=()=>{
+    const part=range(),track=session.tracks[source]
+    if(rangeError(part))return
+    const view:SectionView|null=nextSectionView(part,currentView())
+    if(!view)return
+    // Keep the visible edges selectable with millisecond-precision time fields.
+    const snap=(f:number)=>sectionFrame(sectionTime(f,session.rate),session.rate,track.frames)
+    const end=Math.min(track.frames,Math.max(part.end,snap(view.start+view.span)))
+    view.start=Math.min(part.start,snap(view.start))
+    view.span=end-view.start
+    if(view.span>=currentView().span){
+      view.start=part.start
+      view.span=part.end-part.start
+    }
+    views.push(view)
+    drawRange()
+    if(view.span*track.peaks.length<track.frames*wave.width){
+      api.section_peaks(track.id,view.start,view.start+view.span).then(peaks=>{
+        view.peaks=peaks
+        if(dialog.open&&views.at(-1)===view&&!auditioning)paintRange(null)
+      }).catch(e=>console.warn('Using overview waveform',e))
+    }
+  }
+  zoomBack.onclick=()=>{views.pop();drawRange()}
+  fitSection.onclick=()=>{views.length=0;drawRange()}
+  function range(){
+    const track=session.tracks[source]
+    const parse=(value:string)=>sectionFrame(value,session.rate,track.frames)
+    return {start:parse(from.value),end:parse(to.value)}
+  }
+  function rangeError(part:{start:number,end:number}){
+    const length=session.tracks[source].frames
+    return sectionProblem([part],length)||(part.start===0&&part.end===length?
+      'Select a shorter section or uncheck the box to process the whole track.':'')
+  }
+  const preview=el('previewSection') as HTMLButtonElement
+  let auditioning=false,previewRequest=0,previewStarting=false
+  function stopPreview(){
+    if(!auditioning)return
+    auditioning=previewStarting=false
+    previewRequest++
+    paintRange(null)
+    text('previewSection','Play selection')
+    command(async()=>{state(await api.transport(false,null,null))})
+  }
+  preview.onclick=()=>{
+    if(auditioning){stopPreview();return}
+    const part=range(),id=session.tracks[source].id
+    if(rangeError(part))return
+    auditioning=previewStarting=true
+    const request=++previewRequest
+    revision++
+    text('previewSection','Stop preview')
+    command(async()=>{
+      if(request!==previewRequest)return
+      try{
+        const result=await api.preview_section(id,part.start,part.end)
+        if(request!==previewRequest)return
+        previewStarting=false
+        state(result)
+      }catch(e){
+        if(request===previewRequest){stopPreview();text('processDuration',feedback(e))}
+      }
+      finally{revision++}
+    })
+  }
+  dialog.addEventListener('close',stopPreview)
+  previewPosition=frame=>{
+    if(!auditioning||previewStarting||source<0)return
+    if(frame===null){
+      auditioning=false
+      text('previewSection','Play selection')
+    }
+    paintRange(frame)
+  }
+  function paintRange(frame:number|null){
+    const track=session.tracks[source],part=range()
+    const {ctx,x,shade}=sectionWaveform(wave,track,track.frames,currentView())
+    if(!rangeError(part))shade(part.start,part.end,'#82ebc0')
+    if(frame!==null){
+      ctx.fillStyle='#fff'
+      ctx.fillRect(x(frame)-1,0,3,wave.height)
+    }
+  }
+  function drawRange(){
+    stopPreview()
+    el('processRegion').hidden=!limit.checked
+    if(limit.checked){
+      const part=range(),problem=rangeError(part)
+      preview.disabled=!!problem
+      const view=currentView()
+      zoomSection.disabled=!!problem||!nextSectionView(part,view)
+      zoomBack.disabled=fitSection.disabled=!views.length
+      text('sectionViewTime',sectionTime(view.start,session.rate)+' - '+sectionTime(view.start+view.span,session.rate))
+      paintRange(null)
+      el('processDuration').classList.toggle('invalid',!!problem)
+      text('processDuration',problem||'Selected duration · '+sectionTime(part.end-part.start,session.rate))
+    }
+    count()
+  }
+  limit.onchange=()=>{views.length=0;drawRange()}
+  from.oninput=to.oninput=()=>{
+    const part=range()
+    if(!rangeError(part)){
+      while(views.length&&(part.start<currentView().start||part.end>currentView().start+currentView().span))views.pop()
+    }
+    drawRange()
+  }
+  function frameAt(e:PointerEvent){
+    const rect=wave.getBoundingClientRect()
+    const view=currentView()
+    return Math.round(view.start+view.span*Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)))
+  }
+  function selectRange(e:PointerEvent){
+    if(anchor===null||!e.isPrimary)return
+    const cursor=frameAt(e)
+    from.value=sectionTime(Math.min(anchor,cursor),session.rate)
+    to.value=sectionTime(Math.max(anchor,cursor),session.rate)
+    drawRange()
+  }
+  wave.onpointerdown=e=>{
+    if(e.button||!e.isPrimary)return
+    wave.setPointerCapture(e.pointerId)
+    anchor=frameAt(e)
+  }
+  wave.onpointermove=selectRange
+  wave.onpointerup=e=>{selectRange(e);anchor=null}
+  wave.onpointercancel=()=>{anchor=null}
   function count(){
     const n=selected().length
-    start.disabled=!ready||!n||separating
+    const partial=source>=0&&limit.checked
+    start.disabled=!ready||!n||separating||(partial&&!!rangeError(range()))
+    text('resultHint',partial?'Only the selection is processed. The rest plays on an Untouched track. The original is muted.':
+      'Adds new tracks and mutes the original. You can unmute it later.')
     start.textContent=el('outputPicker').hidden?'Process':n?'Process ('+n+')':'Process'
   }
   function choices(item:Catalog['models'][number]){
     if(rendered===item.id)return
     rendered=item.id
     el('outputPicker').hidden=item.stems.length===1
-    text('resultHint','Adds new tracks and mutes the original. You can unmute it later.')
     text('outputHint',item.id==='mvsep-mega-53'?
       'Select at least one output. All 53 are computed. Save only what you need, as broad and specific parts like guitar and acoustic guitar can overlap.':
       'Keep the tracks you want. Filtering does not clear checked outputs.')
@@ -460,6 +601,14 @@ function bindModels(){
     if(installing){view('setupView');dialog.showModal();return}
     if(busy||updating)return
     source=i
+    views.length=0
+    limit.checked=false
+    anchor=null
+    el('processRegion').hidden=true
+    if(i>=0){
+      from.value=sectionTime(0,session.rate)
+      to.value=sectionTime(session.tracks[i].frames,session.rate)
+    }
     text('processHeading',i<0?'Audio models':'Process track')
     rendered=''
     el('sourceCard').hidden=i<0
@@ -491,7 +640,9 @@ function bindModels(){
     if(updating||separating||busy||source<0||!ready)return
     let finishing=false
     const track=session.tracks[source], names=selected()
-    if(!names.length)return
+    const part=limit.checked?range():null
+    if(!names.length||(part&&rangeError(part)))return
+    stopPreview()
     separating=true
     updateSelection()
     cancelling=false
@@ -499,14 +650,15 @@ function bindModels(){
     dialog.close()
     clearTimeout(timer)
     el('job').hidden=false
-    text('jobName','Processing '+track.name)
+    text('jobName','Processing '+track.name+(part?' · '+from.value+' – '+to.value:''))
     const started=performance.now()
     text('jobElapsed','0:00')
     text('jobInfo','Preparing audio...')
     meter.removeAttribute('value')
     try{
       const params=Object.fromEntries(Array.from(document.querySelectorAll<HTMLInputElement>('#parameters input'),input=>[input.name,Number(input.value)]))
-      await api.split_start(track.id,names,params)
+      await queue
+      await api.split_start(track.id,names,params,part?[part.start,part.end]:null)
       text('jobInfo','Processing audio...')
       while(!cancelling){
         await new Promise(resolve=>setTimeout(resolve,350))
@@ -532,7 +684,7 @@ function bindModels(){
           main.scrollTop=scroll
           el("rows").children[index+1].scrollIntoView({block:"nearest"})
           state(await api.status())
-          notifyUser('Source muted · Added '+names.length+(names.length===1?' track':' tracks'))
+          notifyUser('Source muted · Added '+result.tracks.length+(result.tracks.length===1?' track':' tracks'))
           return
         }
         if(s.status!=='Separating')throw Error(s.error||'Worker stopped.')

@@ -6,6 +6,10 @@
 
 Use **Add track** or import a folder to load MP4 videos and M4A files. StemLab extracts the first audio stream locally as a stereo 44.1 kHz, 24-bit WAV. Only the audio is saved in the project. The original file stays unchanged.
 
+Use **+** and **−** beside the mixer ruler to zoom around the playhead, or hold **Ctrl** and scroll over a waveform to zoom around the pointer. Drag the slider under the ruler to move through the song. Click the zoom level to fit the whole song again. Zoom changes only the view.
+
+In **Process only a section**, drag across the waveform and choose **Zoom to selection** to refine the boundaries. Select a smaller range and zoom again as often as needed. **Zoom out** steps back one view. **Fit track** shows the whole waveform. Both keep the selected times.
+
 Mixer tracks start compact. Drag a waveform’s bottom-right corner up or down to resize that track. Double-click the handle to reset it. With the handle focused, use the up and down arrow keys to adjust height or Home to reset it. Heights are saved in the project.
 
 Pause playback and open **Settings > Audio** to choose Windows default or a specific stereo output. Changes apply on the next play and do not affect exports or Windows settings. Restart StemLab after connecting devices or changing the Windows default. If a saved output is unavailable, choose another device before playing. Start with 1024 frames and try 2048 if you hear pops.
@@ -138,6 +142,8 @@ Open **Analyze** in the sidebar. **Overview** shows the selected track's estimat
 
 Select a full mix and click **Analyze track**. Choose **Use this track as project timing** and select **Key, chords & tuning**. Tempo is included automatically. The analyzed track supplies the song grid and chord lane. The mixer does not sum audible tracks for analysis. Select a vocal, bass or lead stem and run **Notes** separately. Each waveform shows its own pitch contour. The mixer shows the live chord for the selected track. Switching to a track without chords or notes in the sheet opens its overview.
 
+On a track using **Follow project**, check **Tempo** to switch to **Independent timing**. Leave BPM blank to detect it or enter a value under **Manual settings**. Uncheck **Tempo** to follow the project again. The current project timing source always includes tempo.
+
 Use Grid, Chords and Notes to toggle each overlay. Hover over a chord region or analyzed waveform for detail. Open Analyze on a track to review its estimates or change settings. **Reanalyze** bypasses the cache and updates the shared estimate only after success. Identical audio with the same analysis configuration shares that result. Each track retains its own manual overrides. Manual tempo, bar-one offset, key, meter and tuning are saved independently from the estimates. Leave numeric fields blank for automatic values.
 
 The local CPU worker estimates a steady tempo and beat phase from spectral flux. It cannot identify downbeats or changing tempos reliably. Meter defaults to 4/4. Pitch-class profiles estimate major/minor keys and triads. Tuning is an estimate relative to A4. The built-in note detector uses autocorrelation for one dominant pitch, so chords and overlapping instruments can produce incorrect notes. Short, silent or ambiguous passages may have no estimates. Review results by ear before transcribing.
@@ -196,6 +202,12 @@ Enable **Notes** during analysis to see note names in the sheet. Select the anal
 **Grid** in the chord sheet displays numbered beats. Click a number to seek to the beat or a chord to hear its original onset within the measure. The highlighted column follows playback. With a fixed grid, each column represents a meter subdivision.
 
 **Chord sheet** wraps measures into rows. Click a measure or chord to seek, navigate with Previous chord and Next chord, and toggle Follow to stop automatic scrolling. Dimmed symbols continue from the previous measure. Intro and Tail describe time outside the detected downbeats and final beat. Without tempo, the view uses five-second ranges. Separate tracks retain their own estimates. Changing analysis engines keeps the previous cache entry and updates the displayed analysis when the new run completes.
+
+## Processing a section
+
+Select a track and open **Process**. Check **Process only a section** and drag across the waveform or enter Start and End in seconds or m:ss.sss. Use **Play selection** to audition that source alone, even if it is muted. Preview stops at the end of the section and leaves the main playhead in place. Choose the model and outputs as usual. Only that passage goes to the model.
+
+StemLab mutes the original and places the new tracks under it at their original times. **Untouched** plays the rest of the source with short fades at the joins. Keep it audible for continuous playback, or mute it to hear just the processed section. Undo removes the whole operation. Opening Process again defaults to the full track.
 
 ## Models
 

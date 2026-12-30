@@ -492,7 +492,20 @@ dialog button:disabled{opacity:.53}
 #analysisFields select,#musicFields input{display:block;width:100%;margin-top:6px;min-width:0;user-select:text}
 #instrumentField:not([hidden]){display:block;margin:10px 0 4px}
 #noteHint{overflow-wrap:anywhere}
-#analysisFields .line{gap:14px;flex-wrap:wrap}
+#analysisTasks{display:grid;grid-template-columns:1fr 1.85fr 1fr;gap:8px}
+#analysisTasks label{display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 6px;min-height:48px;
+  font-weight:600;cursor:pointer;background:#222b35;border:1px solid #536170;border-radius:8px}
+#analysisTasks input{margin:0;width:16px;height:16px;flex:none;cursor:inherit;color-scheme:dark}
+#analysisTasks label:has(:checked){color:var(--mint);background:#193630;border-color:#479e86}
+#analysisTasks label:has(:enabled):hover{border-color:var(--mint);background:#293e40}
+#analysisTasks label:focus-within{outline:2px solid var(--mint);outline-offset:2px}
+#analysisTasks label:has(:disabled){cursor:default;color:#c4cdd6;background:#161b21;border:1px dashed #596370}
+#analysisTasks small{display:none}
+#analysisTasks :disabled+span small{display:block;font-size:11px;font-weight:400;color:#b3bdca}
+#musicFields :is(select,input):disabled{background:#151a20;color:#919eae;border-color:#2c3540;cursor:not-allowed}
+#musicFields :is(select,input):enabled:hover,#analysisFields select:enabled:hover{border-color:#82ebc0}
+#analysisFields select:enabled{cursor:pointer}
+@media(max-width:490px){#analysisTasks{grid-template-columns:1fr}#analysisTasks label{justify-content:flex-start;padding-left:12px}}
 #musicFields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 #estimates{margin:0;padding:10px;background:#182d2a;color:var(--mint);border-radius:6px;font-size:13px}
 #estimates:empty{display:none}
@@ -578,6 +591,14 @@ dialog button:disabled{opacity:.53}
 #resultHint{flex:1 1 180px}
 #processFooter .space{display:none}
 #modelPanel #sourceCard{position:static}
+#modelPanel #sectionOption{display:flex;align-items:center;gap:8px;margin:10px 0 0;cursor:pointer;color:#e2eeeb}
+#limitProcess{margin:0;width:16px;height:16px;accent-color:var(--mint);cursor:pointer}
+#processRegion{margin-top:9px}
+#processWave{position:static;display:block;cursor:crosshair;touch-action:none;height:72px;margin-top:8px;background:#101419;border-radius:6px}
+#modelPanel #processRegion label{flex:1;min-width:0;margin:7px 0}
+#processRegion input{display:block;width:100%;padding:7px 10px;margin-top:4px;color:white;background:#121a20;border:1px solid #48645e;border-radius:6px;font:14px Consolas,monospace}
+#processDuration{color:var(--mint)}
+#processDuration.invalid{color:#ffbc9f}
 
 #countButton{anchor-name:--count-button;min-width:76px;padding:0 8px;font-size:12px}
 #countButton.counting{font:700 22px Consolas,monospace}
@@ -594,3 +615,17 @@ dialog button:disabled{opacity:.53}
  color:#eef3f6;background:#222934;border:1px solid #39404a;border-radius:6px;cursor:auto}
 #countOptions :disabled{opacity:.65}
 @media(max-width:1080px){#now{margin-left:2px;font-size:20px}}
+
+.ruler .label{padding:0 6px;gap:3px;letter-spacing:.5px;justify-content:space-between}
+.ruler .space{display:none}
+#zoomTools{display:flex;gap:2px;letter-spacing:normal}
+#sectionZoom{flex-wrap:wrap;gap:6px;margin-top:6px}
+#sectionViewTime{font:12px Consolas;white-space:nowrap}
+#zoomTools button,#reset,#sectionZoom button{height:27px;padding:0 7px;font-size:12px;white-space:nowrap}
+#zoomTools button{width:26px;padding:0;font-size:16px}
+#zoomTools #zoomFit{width:38px;font:12px Consolas;color:var(--mint)}
+#panRow{align-items:center;background:#191e26;height:25px}
+#visibleTime{letter-spacing:0;font:12px Consolas}
+#panTimeline{margin:0;accent-color:var(--mint);min-width:0}
+.lane{background-position:var(--grid-offset,0px) 0}
+#panRow[hidden],#zoomTools[hidden]{display:none}

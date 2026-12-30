@@ -259,11 +259,11 @@ function bindAnalysis(){
       musicPosition(time)
       return
     }
-    const px=width/duration
+    const origin=viewStart/session.rate,px=width*session.rate/viewSpan()
     // Closely spaced grid lines should leave the waveform visible.
     const barColor=bar*px<9?'#82ebc022':'#82ebc044'
     const markers=grid&&detected?bars.map(t=>{
-      const x=t*px
+      const x=(t-origin)*px
       return 'transparent '+x+'px,'+barColor+' '+x+'px '+(x+1)+'px,transparent '+(x+1)+'px'
     }).join(','):''
     for(const lane of document.querySelectorAll<HTMLElement>('#desk .lane')){
@@ -275,13 +275,13 @@ function bindAnalysis(){
       }
       lane.style.backgroundImage=grid?'linear-gradient(to right,'+barColor+' 1px,transparent 1px)'+(beat*px>=8?',linear-gradient(to right,#82ebc019 1px,transparent 1px)':''):''
       lane.style.backgroundSize=grid?bar*px+'px 100%, '+beat*px+'px 100%':''
-      lane.style.backgroundPosition=grid?offset*px+'px 0':''
+      lane.style.backgroundPosition=grid?(offset-origin)*px+'px 0':''
     }
     if(grid){
       const stride=Math.max(1,Math.ceil(50/(bar*px)))
       for(let n=0;n<bars.length;n+=stride){
         const label=document.createElement('span')
-        label.style.left=bars[n]*px+'px'
+        label.style.left=(bars[n]-origin)*px+'px'
         label.className='barNumber'
         label.textContent=String(n+1)
         el('ticks').append(label)
@@ -293,16 +293,18 @@ function bindAnalysis(){
     let lastLabel=-100
     if(!el('chordRow').hidden)for(const [start,end,name] of chords){
       const block=document.createElement('span')
-      block.style.left=start*px+'px'
+      if(end<=origin||start>=origin+width/px)continue
+      const left=(start-origin)*px
+      block.style.left=left+'px'
       block.style.width=(end-start)*px+'px'
       block.title=name+' · '+clock(start,true)
       lane.append(block)
-      if(start*px>=lastLabel+6){
+      if(Math.max(0,left)>=lastLabel+6){
         const label=document.createElement('small')
-        label.style.left=(start*px+3)+'px'
+        label.style.left=(Math.max(0,left)+3)+'px'
         label.textContent=name
         lane.append(label)
-        lastLabel=start*px+name.length*8+3
+        lastLabel=Math.max(0,left)+name.length*8+3
       }
     }
     document.querySelectorAll<HTMLCanvasElement>('.track canvas').forEach((canvas,i)=>{
@@ -311,7 +313,7 @@ function bindAnalysis(){
       canvas.onmousemove=null
       if(!notes?.length||!enabled('notes'))return
       canvas.onmousemove=e=>{
-        const t=e.offsetX/px
+        const t=origin+e.offsetX/px
         canvas.title=[clock(t,true),notes.filter(n=>n[0]<=t&&n[1]>t).map(noteName).join(' ')].filter(Boolean).join(' · ')
       }
       const ctx=canvas.getContext('2d')!
@@ -322,7 +324,7 @@ function bindAnalysis(){
       const high=notes.reduce((a,n)=>Math.max(a,pitch(n[2])),-Infinity)
       for(const n of notes){
         const [start,end,name]=n
-        const x=start*px,w=(end-start)*px
+        const x=(start-origin)*px,w=(end-start)*px
         ctx.fillStyle='#91f1ce'
         const y=5+18*(high-pitch(name))/Math.max(1,high-low)
         ctx.fillRect(x,y,Math.max(1,w-1),3)
@@ -574,13 +576,19 @@ function bindAnalysis(){
     const follow=mode.value==='inherit'
     const ref=session.tracks.find(t=>session.analysis[t.id]?.reference)
     tasks.tempo.checked=!follow
-    tasks.tempo.disabled=true
+    tasks.tempo.disabled=ref?.id===track.value
     for(const id of ['manualBpm','manualOffset','manualMeter'])input(id).disabled=follow
-    text('timingHint',follow
-      ?ref?'Beats and bars follow '+ref.name+'. Chords and melody come from this track.':'Analyze the full mix to set the project grid.'
+    text('timingHint',tasks.tempo.disabled&&mode.value==='project'
+      ?'Tempo is required for the current project timing source. You can set BPM below.'
+      :follow
+      ?ref?'Following '+ref.name+'. Select Tempo to analyze this track independently.':'Select Tempo for this track, or choose a project timing source above.'
       :mode.value==='project'?'This grid sets the beats and bars for tracks following the project.':'Only this track uses its own beat and bar estimates.')
   }
   mode.onchange=timingControls
+  tasks.tempo.onchange=()=>{
+    mode.value=tasks.tempo.checked?'independent':'inherit'
+    timingControls()
+  }
   function populate(){
     const saved=session.analysis[track.value], settings=saved?.overrides||{}
     const first=!Object.values(session.analysis).some(a=>a.reference)
@@ -666,11 +674,11 @@ function bindAnalysis(){
     const noteProblem=problems[noteEngine.value]
     if(useModel&&noteProblem)return text('analysisStatus',noteProblem)
     const overrides:Overrides={}
-    if(input('manualMeter').value)overrides.meter=input('manualMeter').value
+    if(!input('manualMeter').disabled&&input('manualMeter').value)overrides.meter=input('manualMeter').value
     if(key.value)overrides.key=key.value
     for(const k of ['bpm','offset','tuning'] as const){
       const field=input('manual'+k[0].toUpperCase()+k.slice(1))
-      if(field.value)overrides[k]=Number(field.value)
+      if(!field.disabled&&field.value)overrides[k]=Number(field.value)
     }
     const project=session.project!,id=track.value,name=track.selectedOptions[0].text
     const before={selected:selectedId,source:source.value,view:currentView}

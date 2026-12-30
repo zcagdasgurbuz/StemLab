@@ -28,10 +28,15 @@ class Track:
         if data.shape[1] == 1:
             data = data.repeat(2, axis=1)
         data = np.ascontiguousarray(data)
-        step = max(1, (len(data) + 1799) // 1800)
-        edges = np.arange(0, len(data), step)
+        return cls(name or Path(path).stem, data, cls.envelope(data))
+
+    @staticmethod
+    def envelope(data, limit=24576):
+        # Uniform bins keep the envelope aligned with the visible frame range.
+        bins = min(len(data), limit)
+        edges = np.arange(bins, dtype=np.int64) * len(data) // bins
         peaks = np.maximum.reduceat(np.abs(data).max(axis=1), edges)
-        return cls(name or Path(path).stem, data, peaks.round(4).tolist())
+        return peaks.astype(float).round(4).tolist()
 
 
 def master_level(db):
@@ -91,6 +96,7 @@ class Mixer:
     def __init__(self, fade_frames=round(RATE * 0.005)):
         self.lock = Lock()
         # Only the output thread updates the previous block's routing and cursor.
+        self.preview = None
         self.count_in = None
         self.master_db = 0.
         self._level = 1.
@@ -113,6 +119,9 @@ class Mixer:
         level = master_level(master_db)
         routes = routing(tracks, settings)
         with self.lock:
+            if self.preview is not None:
+                self.preview = None
+                self.playing = False
             self.master_db, self._level = master_db, level
             self.tracks, self.routes = tracks, routes
             self.settings = [dict(s) for s in settings]
@@ -158,9 +167,25 @@ class Mixer:
                     self.routes = routes
                     self.settings = [dict(s) for s in settings]
 
+    def preview_section(self, index, start, end):
+        track = self.tracks[index]
+        if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(track.samples):
+            raise ValueError("Select a section within the track.")
+        settings = dict(self.settings[index], mute=False, solo=False)
+        # A view limits playback and the pause fade to the selected samples.
+        clip = Track(track.name, track.samples[start:end], [])
+        routes = routing([clip], [settings])
+        with self.lock:
+            self.preview = (routes, start, end)
+            self.count_in = None
+            self.playing = True
+
     def transport(self, playing=None, frame=None, count_in=None):
         lead = CountIn.prepare(**count_in) if playing and count_in else None
         with self.lock:
+            if self.preview is not None:
+                self.preview = None
+                self.playing = False
             if playing is not None:
                 self.count_in = lead if self.length else None
             if frame is not None:
@@ -174,6 +199,7 @@ class Mixer:
         with self.lock:
             peak, self.peak = self.peak, 0.
             return dict(frame=self.frame, playing=self.playing, peak=peak,
+                        previewFrame=self.preview[1] if self.preview else None,
                         countIn=self.count_in.remaining() if self.count_in else 0,
                         underruns=self.underruns)
 
@@ -228,11 +254,19 @@ class Mixer:
                 # The first music sample can fall in the middle of a device block.
                 out = out[n:]
                 frames -= n
-            start = self.frame
-            routes = self.routes if self.playing else None
-            if self.playing:
-                self.frame = min(start + frames, self.length)
-                self.playing = self.frame < self.length
+            remaining = None
+            if self.preview is not None:
+                routes, cursor, end = self.preview
+                remaining = end - cursor
+                start = len(routes[0][0]) - remaining
+                self.playing = frames < remaining
+                self.preview = (routes, cursor + frames, end) if self.playing else None
+            else:
+                start = self.frame
+                routes = self.routes if self.playing else None
+                if self.playing:
+                    self.frame = min(start + frames, self.length)
+                    self.playing = self.frame < self.length
 
         old = self.previous
         if routes is None and old is None:
@@ -255,6 +289,10 @@ class Mixer:
                     tail *= self.inverse
                     out[:n] *= self.fade
                 out[:n] += tail
+        if remaining is not None and len(self.fade):
+            lo, hi = max(0, remaining - len(self.fade)), min(frames, remaining)
+            if hi > lo:
+                out[lo:hi] *= self.inverse[len(self.fade)-remaining+lo:len(self.fade)-remaining+hi]
         self.previous = routes
         self.expected = start + frames
         return level

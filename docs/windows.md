@@ -36,6 +36,10 @@ After changing requirements, regenerate the Windows dependency lock and review i
 
 The uv executable hash and expected Python version are pinned in `tools/build_windows.py`. Update those pins deliberately when changing toolchains. Add new runtime modules to the allowlist in that script.
 
+## Pinning StemLab to the taskbar
+
+Open **StemLab.exe**, then right-click the running StemLab icon and choose **Pin to taskbar**. If an older pin opens Python or creates a second icon, unpin that shortcut first. Pin again after moving the app folder.
+
 ## GitHub Actions
 
 Pull requests targeting `main`, pushes to `main` and manual runs of **Actions > Windows build > Run workflow** run both test suites and build the ZIP on Windows. Open a successful run and download **StemLab-windows-x64** under **Artifacts** within 14 days. Extract the outer download to find the app ZIP and checksum. These runs never publish a release.

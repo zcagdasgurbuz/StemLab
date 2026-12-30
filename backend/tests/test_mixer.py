@@ -13,6 +13,11 @@ def level(**kwargs):
 
 
 class MixerTest(unittest.TestCase):
+    def test_detail_envelope_uses_only_visible_frames(self):
+        samples = np.array([[1, 1], [0, -.4], [.2, 0], [-.8, 0], [0, 1]])
+        self.assertEqual(Track.envelope(samples[1:4], 2), [.4, .8])
+        self.assertEqual(Track.envelope(samples[1:4]), [.4, .2, .8])
+
     def setUp(self):
         self.m = Mixer(fade_frames=0)  # Test the underlying unmodified sum.
         self.x = np.arange(20, dtype="float32").reshape(10, 2) / 100
@@ -20,6 +25,25 @@ class MixerTest(unittest.TestCase):
         self.m.load([Track("x", self.x, []), Track("y", self.y, [])],
                     [level(), level()])
         self.m.transport(True)
+
+    def test_preview_ignores_mute_and_solo_but_keeps_gain_cursor_and_bounds(self):
+        self.m.mix([level(mute=True, pan=-1), level(solo=True)])
+        self.m.transport(False, 7)
+        self.m.preview_section(0, 2, 6)
+        np.testing.assert_allclose(self.block(3), self.x[2:5] * [1, 0])
+        self.assertEqual(self.m.status()["previewFrame"], 5)
+        tail = self.block(4)
+        np.testing.assert_allclose(tail[0], self.x[5] * [1, 0])
+        self.assertFalse(tail[1:].any())
+        self.assertFalse(self.m.playing)
+        self.assertEqual(self.m.frame, 7)
+        self.assertTrue(self.m.settings[0]["mute"])
+        self.m.preview_section(1, 0, 4)
+        self.m.transport(False)
+        self.assertFalse(self.block(2).any())
+        self.assertIsNone(self.m.status()["previewFrame"])
+        with self.assertRaises(ValueError):
+            self.m.preview_section(1, 2, 6)
 
     def block(self, count):
         out = np.empty((count, 2), dtype="float32")

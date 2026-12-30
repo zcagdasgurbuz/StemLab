@@ -3,7 +3,7 @@ type Project = {id:string,name:string,path:string,audioBytes?:number,hiddenRecen
 type Lists = {home:string,customHome:boolean,exportHome:string,customExport:boolean,warning:string,projects:Project[],trash:Project[]}
 type Session = Lists & { compact:boolean, masterDb:number, analysis:AnalysisMap, project:string|null, idle:number, buffer:number, offline:string[], rate:number, length:number, settings:Setting[], tracks:{id:string,name:string,height?:number|null,frames:number,instrument?:string|null,color?:string|null,kind?:string,parent?:string|null,group:string|null,source?:boolean,peaks:number[]}[] }
 type CountIn = {bpm:number,meter:string,bars:number}
-type State = { countIn?:number, undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
+type State = {previewFrame?:number|null, countIn?:number, undo?:string, redo?:string, playing:boolean, frame:number, peak:number, underruns:number, latency?:number|null }
 let separating=false,analyzing=false
 let selectSource:(i:number)=>void
 interface Bridge {
@@ -23,7 +23,7 @@ interface Bridge {
   export_tab(score:TabScore|MultiScore):Promise<string|null>
   export_audio(key:string,ids:string[],mode:string,fmt:string,subtype:string,levels:boolean,name:string,peakMode:string,targetDb:number,projectSubfolder:boolean):Promise<string[]|null>
   reorder(key:string,ids:string[],moved:string,group:string|null):Promise<void>
-  split_start(id:string,names:string[],params:Record<string,number>):Promise<void>
+  split_start(id:string,names:string[],params:Record<string,number>,section:number[]|null):Promise<void>
   split_cancel():Promise<void>
   split_finish():Promise<Pick<Session,'tracks'|'settings'|'projects'>>
   model_folder(index:number|null):Promise<void>
@@ -49,6 +49,8 @@ interface Bridge {
   choose(): Promise<Session|null>
   mix(values:Setting[],gesture:number,masterDb:number): Promise<void>
   history_step(key:string,direction:string): Promise<{label:string,session:Session}|null>
+  section_peaks(track:string,start:number,end:number):Promise<number[]>
+  preview_section(track:string,start:number,end:number):Promise<State>
   transport(play:boolean|null, frame:number|null, countIn:CountIn|null): Promise<State>
   audio_outputs():Promise<{names:string[],default:string,selected:string}>
   set_output(name:string):Promise<void>
@@ -218,7 +220,56 @@ function bindCountIn(){
   }
 }
 let playheadFrame=0
+let zoom=1,viewStart=0
+function viewSpan(){return Math.ceil(session.length/zoom)}
+function positionCursor(){
+  const ratio=(playheadFrame-viewStart)/viewSpan()
+  el('cursor').hidden=ratio<0||ratio>1
+  el('cursor').style.left='calc(var(--strip) + (100% - var(--strip)) * '+ratio+')'
+}
+function zoomTimeline(factor:number,ratio?:number){
+  if(!session?.length)return
+  const oldSpan=viewSpan()
+  const relative=(playheadFrame-viewStart)/oldSpan
+  const anchor=ratio??(relative>=0&&relative<=1?relative:.5)
+  const next=Math.max(1,Math.min(16,factor))
+  if(next===zoom)return
+  zoom=next
+  viewStart=anchoredStart(session.length,viewSpan(),viewStart+anchor*oldSpan,anchor)
+  draw()
+}
+function bindZoom(){
+  el('zoomIn').onclick=()=>zoomTimeline(zoom*2)
+  el('zoomOut').onclick=()=>zoomTimeline(zoom/2)
+  el('zoomFit').onclick=()=>zoomTimeline(1)
+  const slider=el('panTimeline') as HTMLInputElement
+  slider.oninput=()=>{viewStart=slider.valueAsNumber;draw()}
+  el('desk').addEventListener('wheel',e=>{
+    const lane=(e.target as Element).closest('.lane')
+    if(!lane||!e.ctrlKey||!e.deltaY)return
+    e.preventDefault()
+    const r=lane.getBoundingClientRect()
+    zoomTimeline(zoom*(e.deltaY<0?2:.5),(e.clientX-r.left)/r.width)
+  },{passive:false})
+}
+function drawZoom(){
+  positionCursor()
+  const slider=el('panTimeline') as HTMLInputElement
+  slider.max=String(session.length-viewSpan())
+  slider.value=String(viewStart)
+  const times=clock(viewStart/session.rate,true)+' - '+clock((viewStart+viewSpan())/session.rate,true)
+  slider.setAttribute('aria-valuetext',times)
+  text('visibleTime',times)
+  text('zoomFit',zoom===1?'Fit':zoom+'\u00d7')
+  const button=(id:string)=>el(id) as HTMLButtonElement
+  button('zoomOut').disabled=button('zoomFit').disabled=zoom===1
+  button('zoomIn').disabled=zoom===16
+  el('panRow').hidden=zoom===1
+}
+let previewPosition:(frame:number|null)=>void=()=>{}
 function state(s:State){
+  previewPosition(s.previewFrame??null)
+  const previous=playheadFrame
   playheadFrame=s.frame
   historyButtons(s)
   playing=s.playing
@@ -234,7 +285,15 @@ function state(s:State){
     play.title=label+' (Space)'
   }
   text('now',clock(s.frame/session.rate,true))
-  if(session.length)el('cursor').style.left='calc(var(--strip) + (100% - var(--strip)) * '+s.frame/session.length+')'
+  if(session.length){
+    const span=viewSpan()
+    if(playing&&zoom>1&&previous>=viewStart&&previous<=viewStart+span&&
+       (s.frame>=viewStart+span||s.frame<viewStart)&&s.frame<session.length){
+      viewStart=anchoredStart(session.length,span,s.frame,.05)
+      draw()
+    }
+    positionCursor()
+  }
   const meter=el('meter').firstElementChild as HTMLElement
   meter.style.width=Math.min(100,100*s.peak)+'%'
   meter.style.background=s.peak>1?'#ff8465':'var(--mint)'
@@ -255,14 +314,16 @@ function transport(play:boolean|null, frame:number|null=null){
 function draw(){
   if(!session?.length)return
   if(el('desk').hidden){drawMusic();return}
-  const seconds=session.length/session.rate
+  drawZoom()
+  const seconds=viewSpan()/session.rate,origin=viewStart/session.rate
   const step=[.1,.2,.5,1,2,5,10,15,20,30,60,120,300,600].find(v=>seconds/v<=el('ticks').clientWidth/56) || Math.ceil(seconds/10)
   el('desk').style.setProperty('--grid',100*step/seconds+'%')
   el('ticks').replaceChildren()
-  for(let t=0;t<seconds*(1-46/el('ticks').clientWidth);t+=step){
+  el('desk').style.setProperty('--grid-offset',-(origin%step)*el('ticks').clientWidth/seconds+'px')
+  for(let t=Math.ceil(origin/step)*step;t<origin+seconds*(1-46/el('ticks').clientWidth);t+=step){
     const tick=document.createElement('span')
-    tick.style.left=100*t/seconds+'%'
-    tick.textContent=clock(t,step<1)
+    tick.style.left=100*(t-origin)/seconds+'%'
+    tick.textContent=clock(Math.round(t*10)/10,step<1)
     el('ticks').append(tick)
   }
   document.querySelectorAll<HTMLCanvasElement>('.track canvas').forEach(drawWaveform)
@@ -271,18 +332,8 @@ function draw(){
 function drawWaveform(c:HTMLCanvasElement,i:number){
   if(!session.length)return
   c.width=Math.round(c.clientWidth*devicePixelRatio)
-  const w=Math.round(c.width*session.tracks[i].frames/session.length)
-  const h=c.height=Math.round(c.clientHeight*devicePixelRatio)
-  const ctx=c.getContext('2d')!, peaks=session.tracks[i].peaks
-  ctx.fillStyle=trackColor(i)
-  const max=Math.max(.001,...peaks)
-  for(let x=0;x<w;x++){
-    const start=Math.floor(x*peaks.length/w), end=Math.ceil((x+1)*peaks.length/w)
-    let peak=0
-    for(let j=start;j<end;j++)peak=Math.max(peak,peaks[j])
-    const height=Math.max(1,h*.82*peak/max)
-    ctx.fillRect(x,(h-height)/2,1,height)
-  }
+  c.height=Math.round(c.clientHeight*devicePixelRatio)
+  paintPeaks(c.getContext('2d')!,session.tracks[i],viewStart,viewSpan(),trackColor(i))
 }
 function displayMaster(){
   const fader=el('masterGain') as HTMLInputElement
@@ -772,7 +823,10 @@ function bindTrack(row:HTMLElement,i:number){
   }
 }
 function load(data:Session, current?:Setting[]){
+  if(session?.project!==data.project||session?.length!==data.length){zoom=1;viewStart=0}
   session=data
+  el('zoomTools').hidden=!data.length
+  el('panRow').hidden=zoom===1
   displayMaster()
   layoutGroups()
   mix=current??structuredClone(data.settings)
@@ -947,6 +1001,7 @@ window.addEventListener('pywebviewready',()=>{
   bindScoreExport()
   bindStorage()
   bindMaster()
+  bindZoom()
   bindActions()
   bindPitchShift()
   bindSections()
@@ -1186,11 +1241,11 @@ window.addEventListener('pywebviewready',()=>{
     const lane=(e.target as HTMLElement).closest('.lane')
     if(!lane||!session?.length||e.ctrlKey||e.metaKey||e.shiftKey)return
     const r=lane.getBoundingClientRect()
-    transport(null,Math.round(session.length*(e.clientX-r.left)/r.width))
+    transport(null,Math.round(viewStart+viewSpan()*(e.clientX-r.left)/r.width))
   }
   window.onresize=draw
   window.onkeydown=e=>{
-    if((e.target as HTMLElement).closest('#countOptions,#masterGain,#sidebar button'))return
+    if((e.target as HTMLElement).closest('#countOptions,#masterGain,#sidebar button,#zoomTools,#panTimeline'))return
     const shortcut=e.key.toLowerCase()
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(shortcut)&&!document.querySelector('dialog[open]')){
       e.preventDefault()

@@ -21,7 +21,7 @@ import analysis
 import gp5
 from history import History
 from track_edits import edit_tracks
-from section_moves import move_sections, merge_sections
+from section_moves import move_sections, merge_sections, section_input, align_section_outputs
 from pitch import PitchJob
 from render import render, export, filename
 from project_io import linked
@@ -514,7 +514,7 @@ class Bridge:
         if self._job:
             raise ValueError("Finish or cancel separation first.")
 
-    def split_start(self, track_id, names, params):
+    def split_start(self, track_id, names, params, section=None):
         with self._commands:
             self._idle()
             index = self._ids.index(track_id)
@@ -524,7 +524,12 @@ class Bridge:
             row = self._library.tracks(self._key)[index]
             tmp = tempfile.TemporaryDirectory(dir=self._library.staging)
             try:
-                metadata = self._models.submit(self._library.path(row["digest"]), tmp.name, names, params)
+                path = self._library.path(row["digest"])
+                if section is not None:
+                    path = section_input(Path(tmp.name), source.samples, section)
+                metadata = self._models.submit(path, tmp.name, names, params)
+                if section is not None:
+                    metadata["section"] = section
                 self._job = (track_id, tmp, metadata)
             except Exception:
                 _release_split_folder(tmp)
@@ -549,9 +554,12 @@ class Bridge:
             parent, tmp, metadata = self._job
             folder = Path(tmp.name)
             try:
+                source = self._mixer.tracks[self._ids.index(parent)].samples
+                if "section" in metadata:
+                    align_section_outputs(folder, source, metadata)
                 tracks = [Track.read(folder / f"{i}.wav", stem.replace("-", " ").capitalize())
                           for i, stem in enumerate(metadata["stems"])]
-                length = len(self._mixer.tracks[self._ids.index(parent)].samples)
+                length = len(source)
                 if any(len(t.samples) != length for t in tracks):
                     raise ValueError("Separated audio is out of sync.")
                 with self._histories[self._key].record(self._library, self._key, "processing"):
@@ -615,6 +623,25 @@ class Bridge:
             self._reset_output()
             self._preferences(self._closed, frames)
 
+    def section_peaks(self, track_id, start, end):
+        with self._commands:
+            samples = self._mixer.tracks[self._ids.index(track_id)].samples
+        if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(samples):
+            raise ValueError("Invalid waveform section.")
+        return Track.envelope(samples[start:end], 2400)
+
+    def preview_section(self, track_id, start, end):
+        with self._commands:
+            if self._stream is None:
+                self._stream = start_output(self._render_output, self._frames, self._output)
+            try:
+                self._mixer.preview_section(self._ids.index(track_id), start, end)
+            except Exception:
+                if not self._mixer.playing:
+                    self._release_output()
+                raise
+            return self._status()
+
     def transport(self, playing, frame, count_in=None):
         with self._commands:
             if playing and self._stream is None:
@@ -645,7 +672,8 @@ def main(check=None):
     if sys.platform == "win32":
         # Keep the desktop window separate from other Python apps on the taskbar.
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("StemLab.Desktop")
+        import taskbar
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(taskbar.APP_ID)
     root = Path(os.environ.get("STEMLAB_LIBRARY") or Path(os.environ["LOCALAPPDATA"]) / "StemLab")
     home = None if os.environ.get("STEMLAB_LIBRARY") else Path.home() / "Documents" / "StemLab"
     library = Library(root, home)
@@ -657,6 +685,8 @@ def main(check=None):
     window = webview.create_window("StemLab", html=html, js_api=api,
                                    width=1310, height=830, hidden=check is not None, min_size=(900, 610),
                                    background_color="#101317")
+    if sys.platform == "win32":
+        taskbar.configure(window, ROOT, testing=check is not None)
     api._window = window
     window.events.closing += api._closing
     try:

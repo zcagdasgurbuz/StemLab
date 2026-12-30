@@ -24,20 +24,50 @@ function sectionProblem(parts:{start:number,end:number}[],length:number){
 
 type MergePart={start:number,end:number,source:string}
 
-function sectionWaveform(canvas:HTMLCanvasElement,track:Session['tracks'][number],length:number){
+function anchoredStart(total:number,span:number,frame:number,ratio:number){
+  return Math.max(0,Math.min(total-span,Math.round(frame-ratio*span)))
+}
+
+type SectionView={start:number,span:number,peaks?:number[]}
+
+function nextSectionView(part:{start:number,end:number},view:SectionView){
+  const length=part.end-part.start
+  if(length<=0||length>=view.span||part.start<view.start||part.end>view.start+view.span)return null
+  // Leave room to adjust both edges. A second click fits the selection exactly.
+  const padded=Math.ceil(length*1.3)
+  const span=padded<view.span?padded:length
+  const center=(part.start+part.end)/2-view.start
+  return {start:view.start+anchoredStart(view.span,span,center,.5),span}
+}
+
+function paintPeaks(ctx:CanvasRenderingContext2D,track:{peaks:number[],frames:number},origin:number,span:number,color:string){
+  const {width,height}=ctx.canvas,{peaks,frames}=track
+  if(!width||!frames||!span)return
+  const scale=peaks.length/frames,max=Math.max(.001,...peaks)
+  ctx.fillStyle=color
+  for(let x=0;x<width;x++){
+    const first=Math.floor((origin+x*span/width)*scale)
+    if(first>=peaks.length)break
+    const end=Math.min(peaks.length,Math.ceil((origin+(x+1)*span/width)*scale))
+    let peak=0
+    for(let j=first;j<end;j++)peak=Math.max(peak,peaks[j])
+    const h=Math.max(1,height*.82*peak/max)
+    ctx.fillRect(x,(height-h)/2,1,h)
+  }
+}
+
+function sectionWaveform(canvas:HTMLCanvasElement,track:Session['tracks'][number],length:number,view?:SectionView){
+  const {start:origin,span,peaks}=view??{start:0,span:length}
   const {width:w,height:h}=canvas,ctx=canvas.getContext('2d')!
-  const x=(f:number)=>f*w/length
+  const x=(f:number)=>(f-origin)*w/span
   ctx.clearRect(0,0,w,h)
-  const peaks=track.peaks,max=Math.max(.001,...peaks),step=x(track.frames)/peaks.length
-  ctx.fillStyle=trackColor(session.tracks.indexOf(track))
-  peaks.forEach((p,i)=>{
-    const height=Math.max(2,p/max*h*.9)
-    ctx.fillRect(i*step,(h-height)/2,Math.ceil(step),height)
-  })
+  const color=trackColor(session.tracks.indexOf(track))
+  if(peaks)paintPeaks(ctx,{frames:span,peaks},0,span,color)
+  else paintPeaks(ctx,track,origin,span,color)
   function shade(start:number,end:number,color:string){
     ctx.fillStyle=color
     ctx.globalAlpha=.25
-    ctx.fillRect(x(start),0,x(end-start),h)
+    ctx.fillRect(x(start),0,x(end)-x(start),h)
     ctx.globalAlpha=1
     for(const edge of [start,end])ctx.fillRect(x(edge)-2,0,4,h)
   }

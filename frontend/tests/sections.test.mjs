@@ -45,3 +45,33 @@ test('unlocking detaches ranges and relocking preserves different edits',()=>{
     assert.deepEqual(spans(partsForTrack(relinked,t)),spans(parts.filter(p=>p.source===t.id)))
   }
 })
+
+const {anchoredStart,paintPeaks}=runInNewContext(code+'\n;({anchoredStart,paintPeaks})')
+
+test('zoom preserves the pointer anchor and clamps the view at both ends',()=>{
+  assert.equal(anchoredStart(1000,200,350,.25),300)
+  assert.equal(anchoredStart(1000,200,20,.5),0)
+  assert.equal(anchoredStart(1000,200,990,.5),800)
+  assert.equal(anchoredStart(1000,1000,990,.5),0)
+})
+
+test('zoom draws only visible audio and leaves the end of a shorter track empty',()=>{
+  const bars=[]
+  const ctx={canvas:{width:4,height:100},fillRect:(x,y,w,h)=>bars.push([x,h])}
+  paintPeaks(ctx,{frames:8,peaks:[1,1,1,1,1,1,.5,1]},6,4,'blue')
+  assert.deepEqual(bars,[[0,41],[1,82]])
+})
+
+test('nested selection zoom can go past 16x and stays within its parent',()=>{
+  const next=runInNewContext(code+'\n;nextSectionView')
+  const view=next({start:1000,end:3000},{start:0,span:10000})
+  assert.equal(view.start,700)
+  const detail=next({start:700,end:800},view)
+  assert.equal(detail.start,700)
+  assert.equal(detail.span,130)
+  const exact=next({start:700,end:800},detail)
+  assert.equal(exact.span,100)
+  assert.equal(next({start:700,end:800},exact),null)
+  assert.equal(next({start:699,end:710},exact),null)
+  assert.equal(next({start:701,end:701},exact),null)
+})

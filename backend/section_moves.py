@@ -28,7 +28,32 @@ def plan_moves(source, sections, tracks):
     return moves
 
 
-def render_sections(path, samples, regions, subtract=False, length=0):
+def section_input(folder, samples, section):
+    if not (isinstance(section, list) and len(section) == 2
+            and all(type(n) is int for n in section)
+            and 0 <= section[0] < section[1] <= len(samples)):
+        raise ValueError("Choose a section within the source track.")
+    start, end = section
+    path = folder / "selection.wav"
+    sf.write(path, samples[start:end], RATE, subtype="FLOAT")
+    return path
+
+
+def align_section_outputs(folder, samples, metadata):
+    """Place processed clips and the complementary source on the original timeline."""
+    start, end = metadata["section"]
+    stems = metadata["stems"]
+    for i in range(len(stems)):
+        path = folder / f"{i}.wav"
+        clip, rate = sf.read(path, dtype="float32", always_2d=True)
+        if rate != RATE or clip.shape != (end-start, 2):
+            raise ValueError("Processed section is out of sync.")
+        render_sections(path, samples[:0], [(start, end, clip)], length=len(samples), clip_start=start)
+    render_sections(folder / f"{len(stems)}.wav", samples, [(start, end, samples)], subtract=True)
+    metadata["stems"] = [*stems, "Untouched"]
+
+
+def render_sections(path, samples, regions, subtract=False, length=0, *, clip_start=None):
     # Complementary ramps keep the sum unchanged at unity, even at block boundaries.
     length = max(length, len(samples), max(end for _, end, _ in regions))
     with sf.SoundFile(path, "w", RATE, 2, format="WAV", subtype="FLOAT") as out:
@@ -41,13 +66,14 @@ def render_sections(path, samples, regions, subtract=False, length=0):
                 lo, hi = max(base, start), min(stop, end)
                 if lo >= hi:
                     continue
-                audio = source[lo:hi].copy()
+                offset = clip_start or 0
+                audio = source[lo-offset:hi-offset].copy()
                 fade = min(round(.005 * RATE), (end-start)//2)
                 if fade:
                     if start and lo < start + fade:
                         edge = min(hi, start + fade)
                         audio[:edge-lo] *= (np.arange(lo-start, edge-start) / fade)[:, None]
-                    if end < len(source) and hi > end - fade:
+                    if end < (length if clip_start is not None else len(source)) and hi > end - fade:
                         edge = max(lo, end-fade)
                         audio[edge-lo:] *= (np.arange(end-edge-1, end-hi-1, -1) / fade)[:, None]
                 if subtract:

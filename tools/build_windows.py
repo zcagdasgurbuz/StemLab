@@ -64,7 +64,7 @@ def assemble(app, offline):
                  "onnx_engine.py onnx_models.json output.py pitch.py processors.py project_folders.py "
                  "project_io.py projects.py render.py rhythm.py runtime_probe.py schema.sql section_moves.py "
                  "separation.py separator_catalog.py separator_models.json separator_worker.py specialists.py "
-                 "storage.py storage_usage.py track_edits.py transcription.py").split():
+                 "storage.py storage_usage.py taskbar.py track_edits.py transcription.py").split():
         copy(ROOT / "backend" / name, app / "backend" / name)
     for name in ("frontend/mixer.js", "frontend/index.html", "frontend/style.css", "frontend/StemLab.ico",
                  "Setup-Separator.ps1", "Setup-Specialists.ps1", "Setup-MuScriptor.ps1",
